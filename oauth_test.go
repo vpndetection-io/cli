@@ -8,7 +8,7 @@ import (
 	"testing"
 	"time"
 
-	vpndetection "github.com/vpndetection-io/sdk-go/v5"
+	vpndetection "github.com/vpndetection-io/sdk-go/v6"
 )
 
 // The authorization server is mounted on PATHS of the API host, so this is the

@@ -6,7 +6,7 @@ import (
 	"strings"
 	"testing"
 
-	vpndetection "github.com/vpndetection-io/sdk-go/v5"
+	vpndetection "github.com/vpndetection-io/sdk-go/v6"
 )
 
 // freeAnswer is what a lookup without a key serves: two fields, and every other
@@ -241,7 +241,7 @@ func TestColumnsAreTheSDKsFields(t *testing.T) {
 	named := make(map[string]bool, len(Columns))
 	for _, col := range Columns {
 		named[col] = true
-		if !rec[col].Present {
+		if !rec[col].Present && !retired[col] {
 			t.Errorf("Columns names %s, which the SDK's answer does not carry", col)
 		}
 	}

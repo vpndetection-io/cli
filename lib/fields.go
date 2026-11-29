@@ -3,7 +3,6 @@
 package lib
 
 import (
-	"bytes"
 	"encoding/json"
 	"fmt"
 	"sort"
@@ -20,7 +19,8 @@ import (
 // with its object's other fields all the same. Three exceptions were chosen:
 // 1.10.0 put is_pubproxy with the other flags, 1.13.0 put each provider_name
 // right after its provider, and 1.16.0 put is_bot after is_cdn and bot after
-// cdn, the answer's order, each moving every column after it.
+// cdn, the answer's order, each moving every column after it. 2.0.0 dropped
+// trial_expired, which the API no longer answers, moving every column after it.
 //
 // vpn.method keeps its column, always empty: no plan is answered with it since
 // 2026-10-20, and dropping it would move every column after it.
@@ -63,11 +63,8 @@ var Columns = []string{
 	"location.flag_emoji", "location.flag_unicode",
 	"asn.asn", "asn.name", "asn.domain", "asn.type", "asn.prefix",
 
-	// On a free-plan key's answers alone: false for the day's lookups with every
-	// field, true once they are spent and the answer has the basics, without is_vpn.
-	"trial_expired",
-	// On a paid key's answers alone: false while the answer has every field, true
-	// once its organization's overage cap is reached and the answer has the basics and is_vpn.
+	// On a keyed answer: false while it has every field, true once its organization's
+	// lookups with every field are used and it has the basics.
 	"cap_reached",
 
 	// The services, carrier and satellite flags, each detail, and who uses and
@@ -159,71 +156,6 @@ func asTree(v any) (map[string]any, error) {
 		return nil, err
 	}
 	return tree, nil
-}
-
-// Served is an answer with the members it left out although its Go type cannot
-// say so: sdk-go keeps asn.type a plain string until its next major, so in a
-// core answer it reads "". Its JSON, which every format reads an answer through,
-// leaves each of Unserved's dotted paths out, so they print as absent, as any
-// field the plan does not include does, while a paid answer's "" stays "".
-type Served struct {
-	Answer   any
-	Unserved []string
-}
-
-// MarshalJSON is Answer's JSON less each path in Unserved.
-func (s Served) MarshalJSON() ([]byte, error) {
-	raw, err := json.Marshal(s.Answer)
-	if err != nil {
-		return nil, err
-	}
-	for _, path := range s.Unserved {
-		if raw, err = without(raw, strings.Split(path, ".")); err != nil {
-			return nil, err
-		}
-	}
-	return raw, nil
-}
-
-// without is the JSON object raw less the member at path, every other member
-// kept in its place. Anything but an object, or one without that member, is raw.
-func without(raw json.RawMessage, path []string) (json.RawMessage, error) {
-	decoder := json.NewDecoder(bytes.NewReader(raw))
-	if open, err := decoder.Token(); err != nil || open != json.Delim('{') {
-		return raw, nil
-	}
-	var out bytes.Buffer
-	out.WriteByte('{')
-	for decoder.More() {
-		key, err := decoder.Token()
-		if err != nil {
-			return nil, err
-		}
-		var value json.RawMessage
-		if err := decoder.Decode(&value); err != nil {
-			return nil, err
-		}
-		if key == path[0] {
-			if len(path) == 1 {
-				continue
-			}
-			if value, err = without(value, path[1:]); err != nil {
-				return nil, err
-			}
-		}
-		if out.Len() > 1 {
-			out.WriteByte(',')
-		}
-		encoded, err := json.Marshal(key)
-		if err != nil {
-			return nil, err
-		}
-		out.Write(encoded)
-		out.WriteByte(':')
-		out.Write(value)
-	}
-	out.WriteByte('}')
-	return out.Bytes(), nil
 }
 
 // walk flattens nested objects into dotted keys.
@@ -364,14 +296,13 @@ func (r Record) listed(absent, agentSent bool) []string {
 		}
 	}
 	// A top-level field that is neither a flag nor an object, as hostname, and
-	// last trial_expired and cap_reached, which say what the answer is rather
-	// than what the address is.
+	// last cap_reached, which says what the answer is rather than what the
+	// address is.
 	for _, col := range Columns {
-		if !strings.Contains(col, ".") && col != "trial_expired" && col != "cap_reached" {
+		if !strings.Contains(col, ".") && col != "cap_reached" {
 			emit(col)
 		}
 	}
-	emit("trial_expired")
 	emit("cap_reached")
 	// A field the API grew since this build must still be printed, or the CLI
 	// silently hides what the customer is paying for.

@@ -6,7 +6,7 @@ import (
 	"strings"
 	"time"
 
-	vpndetection "github.com/vpndetection-io/sdk-go/v5"
+	vpndetection "github.com/vpndetection-io/sdk-go/v6"
 
 	"github.com/vpndetection-io/cli/lib"
 )
@@ -112,13 +112,13 @@ func cmdWhoami() error {
 	fmt.Printf("\nplan         %s\n", acct.Plan.Name)
 	if acct.Plan.Key == freePlanKey {
 		// The free plan: every field on the quota's worth of lookups each UTC day, the usage window,
-		// and the basics, without the VPN flag, past it. Nothing refuses past it.
+		// and the basics, without the VPN flag, past it, which a lookup prints and exits 1 on.
 		fmt.Printf("every field  %s of %s lookups today\n",
 			humanCount(acct.Usage.Requests), humanCount(acct.Usage.Quota))
 		if acct.Usage.Quota > 0 {
 			fmt.Printf("             %s\n", usageBar(acct.Usage.Requests, acct.Usage.Quota))
 		}
-		fmt.Printf("past it      lookups answer with the basics, no VPN flag, until they reset\n")
+		fmt.Printf("past it      a lookup prints the basics, no VPN flag, and exits 1, until they reset\n")
 		fmt.Printf("resets       %s (%s)\n",
 			acct.Usage.WindowEnd.Format(time.RFC3339), until(acct.Usage.WindowEnd))
 		return nil
@@ -135,9 +135,10 @@ func cmdWhoami() error {
 		fmt.Printf("hard limit   none; requests above the quota are billed as overage\n")
 	} else {
 		// The quota while overage is off, the default, or the overage cap set in Billing: past
-		// either, a lookup is answered with the basics, the VPN flag and cap_reached, and not billed.
+		// either, a lookup is answered with the basics and cap_reached, not billed, and exits 1.
 		fmt.Printf("hard limit   %s\n", humanCount(*acct.Usage.HardLimit))
-		fmt.Printf("past it      lookups answer with the basics and VPN flag, unbilled, until usage resets\n")
+		fmt.Printf("past it      a lookup prints the basics, no VPN flag, unbilled, and exits 1, " +
+			"until usage resets\n")
 	}
 	fmt.Printf("resets       %s (%s)\n",
 		acct.Usage.WindowEnd.Format(time.RFC3339), until(acct.Usage.WindowEnd))

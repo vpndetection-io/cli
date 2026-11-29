@@ -5,7 +5,7 @@ import (
 	"errors"
 	"strings"
 
-	vpndetection "github.com/vpndetection-io/sdk-go/v5"
+	vpndetection "github.com/vpndetection-io/sdk-go/v6"
 )
 
 // Browser-based sign-in, via the OAuth 2.0 device authorization grant

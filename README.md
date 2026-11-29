@@ -248,6 +248,12 @@ $ vpndetection bulk addresses.txt --jsonl > answers.jsonl || true
 $ jq -r 'select(.error) | .ip' answers.jsonl
 ```
 
+A lookup also exits 1 once your organization's lookups with every field are used, so a script doesn't run on without the fields it was built on. Past them, each answer has the basics alone and `cap_reached` set to `true`. The CLI prints it as any other answer, writes the error to standard error once every address is printed, and exits 1. To find those answers, select on the flag:
+
+```console
+$ jq -r 'select(.cap_reached) | .ip' answers.jsonl
+```
+
 CSV has no column for an error, so with `--csv` a failed address's row holds the address alone, and its error goes to standard error.
 
 ### Sessions
@@ -286,7 +292,7 @@ fields       max tier
 used         412,908 of 1,000,000
              [################                        ] 41.3%
 hard limit   1,000,000
-past it      lookups answer with the basics and VPN flag, unbilled, until usage resets
+past it      a lookup prints the basics, no VPN flag, unbilled, and exits 1, until usage resets
 resets       2026-10-04T07:00:00Z (in 20d)
 ```
 
@@ -368,11 +374,11 @@ A paid plan also says whether the address is a mobile carrier's or a satellite l
 
 **A field your plan does not include is missing from the answer, not `false`.** `is_tor` absent means we did not check; `is_tor: false` means we checked and it is not a Tor node. The readable output prints only what you were served; CSV writes an empty cell for absent and the literal `false` for false. `--show-absent` renders the lot.
 
-On a free key, each answer carries `trial_expired`: `false` for each day's first lookups, which answer every field, and `true` once they're spent and the answer has the basics alone, without `is_vpn`. `vpndetection whoami` shows how many are left today. A paid key's answers carry `cap_reached` instead, `true` once your organization's overage cap is reached and the answer has the basics and `is_vpn` alone, which isn't billed.
+Each answer to a key carries `cap_reached`. It's `false` while the answer has every field, and `true` once your organization's lookups with every field are used: a free key's for the UTC day, or a paid key's quota with overage off or its overage cap. Such an answer has the basics alone, without `is_vpn`, isn't billed, and makes the command exit 1, as Exit status describes. `vpndetection whoami` shows how many are left and when they reset.
 
 ## Caching
 
-Answers are cached on disk, so looking the same address up twice costs one request rather than two. An answer with `trial_expired` or `cap_reached` set to `true` isn't cached, so once the day's lookups with every field reset, you subscribe or your cap is raised, the next lookup gets every field.
+Answers are cached on disk, so looking the same address up twice costs one request rather than two. An answer with `cap_reached` set to `true` isn't cached, so once the day's lookups with every field reset, you subscribe or your cap is raised, the next lookup gets every field.
 
 ```bash
 vpndetection cache info

@@ -23,7 +23,9 @@ Description:
 
   An address that could not be answered gets its error in the output, in
   place of an answer (on standard error with --csv), and the command then
-  exits 1.
+  exits 1. So does an answer with cap_reached true, which has the basics
+  alone once your organization's lookups with every field are used: it
+  prints as any other, and its error goes to standard error.
 
   It works with no account at all, for a number of lookups a day: each answers
   whether the address is a VPN, a Tor node, a relay or anycast, with its

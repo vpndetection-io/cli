@@ -9,11 +9,8 @@ import (
 	"sync/atomic"
 	"time"
 
-	vpndetection "github.com/vpndetection-io/sdk-go/v5"
-	"github.com/vpndetection-io/sdk-go/v5/middleware"
+	vpndetection "github.com/vpndetection-io/sdk-go/v6"
 	"golang.org/x/sync/errgroup"
-
-	"github.com/vpndetection-io/cli/lib"
 )
 
 // Client is the SDK client plus this CLI's own disk cache.
@@ -100,38 +97,23 @@ func (c *Client) Close() {
 // HasKey reports whether this invocation is authenticated.
 func (c *Client) HasKey() bool { return c.key != "" }
 
-// Answer is one address's lookup: the SDK's answer, or the error that stands in
-// for it, and the members the answer left out although its Go type cannot say
-// so (unservedIn).
+// Answer is one address's lookup: the SDK's answer, the error that stands in
+// for it, or both for a capped answer (capped).
 type Answer struct {
-	Result   *vpndetection.Result
-	Unserved []string
-	Err      error
+	Result *vpndetection.Result
+	Err    error
 }
 
-// Shown is what the writers print of a: its answer, less what it left out.
-func (a Answer) Shown() lib.Served {
-	return lib.Served{Answer: a.Result, Unserved: a.Unserved}
-}
-
-// heldMembers names each member sdk-go keeps a plain value until its next major
-// although an answer can leave it out, as a condition for
-// middleware.MissingMembers, the SDK's one public reader of what the wire left
-// out: asn.type, which a free-plan answer leaves out, and is_vpn, which a free
-// key's answer past its day's full answers does.
-var heldMembers = middleware.Conditions{{
-	"is_vpn": true,
-	"asn":    middleware.BlockCondition{"type": "any"},
-}}
-
-// unservedIn names the members of heldMembers r's answer left out. The SDK
-// knows only on the Result it decoded: one read back from the cache would name
-// none, so the cache stores them beside it.
-func unservedIn(r *vpndetection.Result) []string {
-	if r == nil {
-		return nil
+// capped is the answer a capped lookup raised quota_exceeded for, or nil. Past
+// its organization's lookups with every field the API answers with the basics
+// and cap_reached true, which the SDK raises with the answer as the error's
+// Result: printed as any answer, it still fails the command.
+func capped(err error) *vpndetection.Result {
+	var apiErr *vpndetection.Error
+	if errors.As(err, &apiErr) && apiErr.Kind == vpndetection.KindQuotaExceeded {
+		return apiErr.Result
 	}
-	return middleware.MissingMembers(heldMembers, r)
+	return nil
 }
 
 // LookupBatch classifies many addresses, serving what it can from cache and
@@ -187,10 +169,13 @@ func (c *Client) LookupBatch(
 	}
 	fresh := make(map[string]Answer, len(answers))
 	for ip, answer := range answers {
-		out[ip] = Answer{Result: answer.Result, Unserved: unservedIn(answer.Result), Err: answer.Err}
+		out[ip] = Answer{Result: answer.Result, Err: answer.Err}
+		if r := capped(answer.Err); r != nil {
+			out[ip] = Answer{Result: r, Err: answer.Err}
+		}
 		// Errors are never cached: a 429 or a dropped connection is a fact
 		// about this moment, and caching it would make the next run report a
-		// failure that is no longer happening.
+		// failure that is no longer happening. Nor is a capped answer.
 		if answer.Err == nil && answer.Result != nil && !answer.Result.IsBogon {
 			fresh[ip] = out[ip]
 		}
@@ -203,7 +188,8 @@ func (c *Client) LookupBatch(
 // whose batch is refused: no key, or a key on the free plan. A 429 with
 // Retry-After is the free rate, which the SDK waits out and retries; one without
 // is a spent allowance, a keyless day's, which it never retries, and which
-// answers every address after it without a request.
+// answers every address after it without a request. A capped answer spends
+// nothing: the next address's answer still has the basics.
 func (c *Client) lookupEach(
 	ctx context.Context, ips []string, agent string,
 ) map[string]vpndetection.BatchResult {
@@ -218,7 +204,7 @@ func (c *Client) lookupEach(
 			}
 			r, err := c.api.Lookup(ctx, ip, vpndetection.UserAgent(agent))
 			var apiErr *vpndetection.Error
-			if errors.As(err, &apiErr) && apiErr.Kind == vpndetection.KindQuotaExceeded {
+			if errors.As(err, &apiErr) && apiErr.Kind == vpndetection.KindQuotaExceeded && apiErr.Result == nil {
 				c.spent.Store(apiErr)
 			}
 			answers[i] = vpndetection.BatchResult{Result: r, Err: err}

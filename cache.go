@@ -11,7 +11,7 @@ import (
 	"path/filepath"
 	"time"
 
-	vpndetection "github.com/vpndetection-io/sdk-go/v5"
+	vpndetection "github.com/vpndetection-io/sdk-go/v6"
 	"go.etcd.io/bbolt"
 )
 
@@ -40,9 +40,14 @@ type entry struct {
 	Created time.Time `json:"c"`
 	// Result is the answer exactly as the SDK returned it.
 	Result *vpndetection.Result `json:"r"`
-	// Unserved is what the answer left out that Result cannot show as absent.
-	Unserved []string `json:"u,omitempty"`
+	// Format is entryFormat for an entry this version can read.
+	Format int `json:"v,omitempty"`
 }
+
+// entryFormat marks an entry written from 2.0.0. One written before it holds
+// a left-out is_vpn as false and a left-out asn.type as "", which this version
+// would read as served, so it is a miss.
+const entryFormat = 2
 
 // CachePath is the cache database file.
 func CachePath() (string, error) {
@@ -124,7 +129,7 @@ func (c *Cache) Get(ip, agent string) *Answer {
 		found = &e
 		return nil
 	})
-	if found == nil || found.Result == nil {
+	if found == nil || found.Result == nil || found.Format != entryFormat {
 		return nil
 	}
 	if time.Since(found.Created) > c.ttl {
@@ -133,7 +138,7 @@ func (c *Cache) Get(ip, agent string) *Answer {
 		// behind the one lock bbolt has. Sweep handles removal.
 		return nil
 	}
-	return &Answer{Result: found.Result, Unserved: found.Unserved}
+	return &Answer{Result: found.Result}
 }
 
 // PutBatch stores many answers to lookups sending agent in one transaction,
@@ -159,7 +164,7 @@ func (c *Cache) PutBatch(results map[string]Answer, agent string) {
 			if answer.Result == nil || reduced(answer.Result) {
 				continue
 			}
-			raw, err := json.Marshal(entry{Created: now, Result: answer.Result, Unserved: answer.Unserved})
+			raw, err := json.Marshal(entry{Created: now, Result: answer.Result, Format: entryFormat})
 			if err != nil {
 				continue
 			}
@@ -183,11 +188,11 @@ func entryKey(ip, agent string) []byte {
 	return []byte(ip + "|" + hex.EncodeToString(sum[:8]))
 }
 
-// reduced reports an answer cut to the basics past a free key's daily full
-// answers or the overage cap. It is unbilled, so caching it saves nothing, and a
-// cached one would outlive the day's reset, a new subscription or a raised cap.
+// reduced reports an answer cut to the basics past its organization's lookups
+// with every field. It is unbilled, so caching it saves nothing, and a cached one
+// would outlive the day's reset, a new subscription or a raised cap.
 func reduced(r *vpndetection.Result) bool {
-	return vpndetection.BoolValue(r.TrialExpired) || vpndetection.BoolValue(r.CapReached)
+	return vpndetection.BoolValue(r.CapReached)
 }
 
 // CacheStats is what `cache info` reports.

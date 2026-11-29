@@ -9,7 +9,7 @@ import (
 	"testing"
 
 	"github.com/vpndetection-io/cli/lib"
-	vpndetection "github.com/vpndetection-io/sdk-go/v5"
+	vpndetection "github.com/vpndetection-io/sdk-go/v6"
 )
 
 // A lookup's 403 refuses a valid key for how it was used, and the spec's two

@@ -7,7 +7,7 @@ import (
 	"strings"
 	"testing"
 
-	vpndetection "github.com/vpndetection-io/sdk-go/v5"
+	vpndetection "github.com/vpndetection-io/sdk-go/v6"
 	"gopkg.in/yaml.v3"
 )
 
@@ -76,38 +76,26 @@ func TestCSVHeaderIsFixed(t *testing.T) {
 	}
 }
 
-// trial_expired and cap_reached keep their columns, the last in 1.14.0 and 11
-// further right from 1.16.0's bot ones, and the readable block prints each after the
-// answer's fields, hostname and web included, where a user reads whether the
-// answer has the core fields alone: a free key's because its day's are spent, a paid key's
-// because its organization's overage cap is reached. An answer carries at most
-// one of the two, so prints at most one.
+// cap_reached keeps its column, the 87th from 2.0.0, which dropped trial_expired
+// before it, and the readable block prints it after the answer's fields,
+// hostname and web included, where a user reads whether the answer has the
+// basics alone.
 func TestPlanStateComesLast(t *testing.T) {
-	const (
-		spent  = `{"ip":"1.1.1.1","is_vpn":true,"is_bogon":false,"trial_expired":true}`
-		capped = `{"ip":"2.2.2.2","is_vpn":true,"is_bogon":false,"cap_reached":true,` +
-			`"is_web":false,"web":[],"hostname":"host.example.net"}`
-	)
-	const trial, capCol = 86, 87
-	if Columns[trial] != "trial_expired" || Columns[capCol] != "cap_reached" {
-		t.Fatalf("columns %d and %d are %s and %s", trial, capCol, Columns[trial], Columns[capCol])
+	const capped = `{"ip":"2.2.2.2","is_bogon":false,"cap_reached":true,` +
+		`"is_web":false,"web":[],"hostname":"host.example.net"}`
+	const capCol = 86
+	if Columns[capCol] != "cap_reached" {
+		t.Fatalf("column %d is %s", capCol, Columns[capCol])
 	}
-	for _, c := range []struct{ answer, field string }{{spent, "trial_expired"}, {capped, "cap_reached"}} {
-		lines := strings.Split(strings.TrimSpace(render(t, FormatPretty, Opts{}, c.answer)), "\n")
-		name, value, _ := strings.Cut(lines[len(lines)-1], " ")
-		if name != c.field || strings.TrimSpace(value) != "true" {
-			t.Errorf("the block ends %q, want %s true", lines[len(lines)-1], c.field)
-		}
+	lines := strings.Split(strings.TrimSpace(render(t, FormatPretty, Opts{}, capped)), "\n")
+	name, value, _ := strings.Cut(lines[len(lines)-1], " ")
+	if name != "cap_reached" || strings.TrimSpace(value) != "true" {
+		t.Errorf("the block ends %q, want cap_reached true", lines[len(lines)-1])
 	}
-	if got := render(t, FormatPretty, Opts{}, maxAnswer); strings.Contains(got, "trial_expired") {
-		t.Errorf("a paid answer printed trial_expired:\n%s", got)
-	}
-	rows := strings.Split(strings.TrimSpace(render(t, FormatCSV, Opts{}, spent, capped, maxAnswer)), "\n")
-	want := [][2]string{{"true", ""}, {"", "true"}, {"", ""}}
-	for i, w := range want {
-		cells := strings.Split(rows[i+1], ",")
-		if got := [2]string{cells[trial], cells[capCol]}; got != w {
-			t.Errorf("row %d has trial_expired %q and cap_reached %q, want %q", i+1, got[0], got[1], w)
+	rows := strings.Split(strings.TrimSpace(render(t, FormatCSV, Opts{}, capped, maxAnswer)), "\n")
+	for i, want := range []string{"true", ""} {
+		if got := strings.Split(rows[i+1], ",")[capCol]; got != want {
+			t.Errorf("row %d has cap_reached %q, want %q", i+1, got, want)
 		}
 	}
 }
@@ -573,19 +561,18 @@ func keys(m map[string]any) []string {
 	return out
 }
 
-// A core answer carries no asn.type, which the SDK's Asn holds as a plain
-// string until its next major, so it reads "" there: every format leaves out what
-// Served names, as it does any field the plan does not include, and keeps a type
-// that was served, a paid answer's "" for an address no AS announces included.
+// A core answer carries no asn.type and a capped one no is_vpn, which the SDK
+// reads as nil: every format leaves each out, as it does any field the plan does
+// not include, and keeps what was served, a paid answer's "" for an address no AS
+// announces and a false is_vpn included.
 func TestEveryFormatLeavesOutWhatTheAnswerLeftOut(t *testing.T) {
 	keyless := `{"ip":"146.70.116.130","is_vpn":true,"is_bogon":false,
 		"asn":{"asn":9009,"name":"M247 Europe SRL","domain":"m247global.com","prefix":"146.70.116.0/24",
 		"country":"RO","rpki_status":"not_found"}}`
 	paid := strings.Replace(keyless, `"prefix"`, `"type":"hosting","prefix"`, 1)
 	unannounced := strings.Replace(keyless, `"prefix"`, `"type":"","prefix"`, 1)
-	unserved := []string{"asn.type"}
 	for _, format := range []Format{FormatJSON, FormatJSONL, FormatYAML, FormatPretty, FormatCSV} {
-		got := renderServed(t, format, Opts{ShowAbsent: true, Fields: []string{"asn"}}, unserved, keyless)
+		got := renderResult(t, format, Opts{ShowAbsent: true, Fields: []string{"asn"}}, keyless)
 		if strings.Contains(got, `"type"`) || strings.Contains(got, "type:") ||
 			strings.Contains(got, "asn.type ") && !regexp.MustCompile(`asn\.type +-`).MatchString(got) {
 			t.Errorf("%s: an unserved asn.type was printed:\n%s", format, got)
@@ -593,28 +580,35 @@ func TestEveryFormatLeavesOutWhatTheAnswerLeftOut(t *testing.T) {
 		if !strings.Contains(got, "M247 Europe SRL") {
 			t.Errorf("%s: the AS's name is missing:\n%s", format, got)
 		}
-		if got := renderServed(t, format, Opts{}, unserved, keyless); strings.Contains(got, `"type"`) {
+		if got := renderResult(t, format, Opts{}, keyless); strings.Contains(got, `"type"`) {
 			t.Errorf("%s, no selection: an unserved asn.type was printed:\n%s", format, got)
 		}
-		if got := renderServed(t, format, Opts{}, nil, paid); !strings.Contains(got, "hosting") {
+		if got := renderResult(t, format, Opts{}, paid); !strings.Contains(got, "hosting") {
 			t.Errorf("%s: a served asn.type is missing:\n%s", format, got)
 		}
 	}
 	for _, format := range []Format{FormatJSON, FormatJSONL} {
-		got := renderServed(t, format, Opts{}, nil, unannounced)
+		got := renderResult(t, format, Opts{}, unannounced)
 		if !regexp.MustCompile(`"type": ?""`).MatchString(got) {
 			t.Errorf("%s: a served empty asn.type is missing:\n%s", format, got)
 		}
+		basics := strings.Replace(keyless, `"is_vpn":true,`, ``, 1)
+		if got := renderResult(t, format, Opts{}, basics); strings.Contains(got, `"is_vpn"`) {
+			t.Errorf("%s: an unserved is_vpn was printed:\n%s", format, got)
+		}
+		served := strings.Replace(keyless, `"is_vpn":true`, `"is_vpn":false`, 1)
+		if got := renderResult(t, format, Opts{}, served); !regexp.MustCompile(`"is_vpn": ?false`).MatchString(got) {
+			t.Errorf("%s: a served false is_vpn is missing:\n%s", format, got)
+		}
 	}
-	got := renderServed(t, FormatPretty, Opts{ShowAbsent: true, Fields: []string{"asn"}}, nil, unannounced)
+	got := renderResult(t, FormatPretty, Opts{ShowAbsent: true, Fields: []string{"asn"}}, unannounced)
 	if regexp.MustCompile(`asn\.type +-`).MatchString(got) {
 		t.Errorf("a served empty asn.type was printed as absent:\n%s", got)
 	}
 }
 
-// renderServed writes each body as the SDK's Result less unserved, as the CLI's
-// lookups do.
-func renderServed(t *testing.T, format Format, opts Opts, unserved []string, bodies ...string) string {
+// renderResult writes each body as the SDK's Result, as the CLI's lookups do.
+func renderResult(t *testing.T, format Format, opts Opts, bodies ...string) string {
 	t.Helper()
 	var out strings.Builder
 	w := NewWriter(&out, format, opts)
@@ -623,7 +617,7 @@ func renderServed(t *testing.T, format Format, opts Opts, unserved []string, bod
 		if err := json.Unmarshal([]byte(body), &r); err != nil {
 			t.Fatal(err)
 		}
-		if err := w.Write(r.IP, Served{Answer: &r, Unserved: unserved}); err != nil {
+		if err := w.Write(r.IP, &r); err != nil {
 			t.Fatal(err)
 		}
 	}

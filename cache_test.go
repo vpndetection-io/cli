@@ -2,6 +2,7 @@ package main
 
 import (
 	"encoding/json"
+	"fmt"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -9,7 +10,8 @@ import (
 	"testing"
 	"time"
 
-	vpndetection "github.com/vpndetection-io/sdk-go/v5"
+	vpndetection "github.com/vpndetection-io/sdk-go/v6"
+	"go.etcd.io/bbolt"
 )
 
 // The bucket is what stops one key's answers being served to another's.
@@ -150,23 +152,20 @@ func TestCacheForgetsAnExpiredAnswer(t *testing.T) {
 	}
 }
 
-// An answer cut to the core fields past a free key's day or the overage cap is
-// not cached, so the lookup after a reset, a subscription or a raised cap asks
+// An answer cut to the basics past its organization's lookups with every field
+// is not cached, so the lookup after a reset, a subscription or a raised cap asks
 // again and gets every field.
-func TestCacheSkipsAnAnswerReducedByTheTrialOrTheCap(t *testing.T) {
+func TestCacheSkipsACappedAnswer(t *testing.T) {
 	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
 	yes, no := true, false
 	answers := []struct {
-		ip           string
-		trialExpired *bool
-		capReached   *bool
-		cached       bool
+		ip         string
+		capReached *bool
+		cached     bool
 	}{
-		{"45.83.91.1", &yes, nil, false},
-		{"45.83.91.2", nil, &yes, false},
-		{"45.83.91.3", &no, nil, true},
-		{"45.83.91.4", nil, &no, true},
-		{"45.83.91.5", nil, nil, true},
+		{"45.83.91.2", &yes, false},
+		{"45.83.91.4", &no, true},
+		{"45.83.91.5", nil, true},
 	}
 
 	cache, err := OpenCache("k", "", time.Hour)
@@ -177,7 +176,7 @@ func TestCacheSkipsAnAnswerReducedByTheTrialOrTheCap(t *testing.T) {
 	batch := make(map[string]Answer, len(answers))
 	for _, a := range answers {
 		batch[a.ip] = Answer{Result: &vpndetection.Result{LookupResponse: vpndetection.LookupResponse{
-			IP: a.ip, TrialExpired: a.trialExpired, CapReached: a.capReached,
+			IP: a.ip, CapReached: a.capReached,
 		}}}
 	}
 	cache.PutBatch(batch, "")
@@ -247,5 +246,32 @@ func TestCacheServesAnAnswerOnlyToTheAgentItWasFetchedFor(t *testing.T) {
 		if got != step.agent {
 			t.Errorf("step %d: a lookup sending agent %q was served the verdict on %q", i, step.agent, got)
 		}
+	}
+}
+
+// An entry written before 2.0.0 holds a left-out is_vpn as false and a left-out
+// asn.type as "", which this version would print as served, so it is a miss.
+func TestCacheMissesAnEntryWrittenBefore2(t *testing.T) {
+	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
+	cache, err := OpenCache("k", "", time.Hour)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer cache.Close()
+	old := fmt.Sprintf(`{"c":%q,"r":{"ip":"45.83.91.1","is_vpn":false,"asn":{"asn":9009,"type":""}},`+
+		`"u":["asn.type"]}`, time.Now().Format(time.RFC3339Nano))
+	if err := cache.db.Update(func(tx *bbolt.Tx) error {
+		return tx.Bucket(cache.bucket).Put([]byte("45.83.91.1"), []byte(old))
+	}); err != nil {
+		t.Fatal(err)
+	}
+	if hit := cache.Get("45.83.91.1", ""); hit != nil {
+		t.Errorf("served an entry written before 2.0.0: %+v", hit.Result)
+	}
+	cache.PutBatch(map[string]Answer{"45.83.91.2": {Result: &vpndetection.Result{
+		LookupResponse: vpndetection.LookupResponse{IP: "45.83.91.2"},
+	}}}, "")
+	if cache.Get("45.83.91.2", "") == nil {
+		t.Error("missed an entry this version wrote")
 	}
 }

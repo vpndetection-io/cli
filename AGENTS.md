@@ -24,15 +24,13 @@ the base URL, one for every deployment. The `[:12]` is
 pinned in `config_test.go` instead, because every test here passes on a
 one-character fingerprint - the two keys they sample differ at any width.
 
-**An `asn.type` the answer left out is absent, a served `""` is not** (1.17.3):
-sdk-go keeps `Asn.Type` a plain string until its next major, so a core
-answer reads `""` there. Its one public reader of what the wire left out is
-`middleware.MissingMembers`, here on `heldMembers`, and it knows only on the
-Result it decoded, so `Answer.Unserved` is recorded at fetch time, the cache
-entry keeps it as `u`, and `lib.Served`'s JSON, which every format reads,
-leaves each path out. 1.17.2 dropped every `""` instead, a paid answer's for an
-address no AS announces included. At v6, when it becomes a pointer, all of it
-goes.
+**A capped answer is printed, then fails the command** (2.0.0). sdk-go v6 raises
+`quota_exceeded` for an answer with `cap_reached` true, the answer as the error's
+`Result`: `capped()` keeps both in `Answer`, `runLookup` prints it as any answer
+and returns its error once the rest is written, and `lookupEach` never reads it
+as a spent allowance, whose error has no `Result`. A cache entry carries
+`v: 2` from 2.0.0: an older one read a left-out `is_vpn` or `asn.type` as
+`false` or `""`, which v6's pointers would serve as answered, so it is a miss.
 
 **Bulk is chunked, never collected.** `runLookup` pulls addresses through
 `iputil.WalkAddrs` into batches of 10,000 and emits each batch before reading
@@ -69,10 +67,11 @@ fails on the sdk-go bump that brings a field the list does not name, and
 object it gains, which the readable block would print apart from its family.
 Since 1.15.0 the readable order is no longer Columns': `Objects` holds each
 flag's detail in `Flags`' order, then location, asn, company and abuse, and the
-block ends with `trial_expired` or `cap_reached`, though their columns, 86 and
-87, are not the last. A field the API stopped serving keeps its column too, and
-`retired` (`vpn.method`) keeps it out of the readable block unless an answer
-carries it or `-f` names it alone: `--show-absent` and `-f vpn` skip it (1.15.2).
+block ends with `cap_reached`, though its column, 87, is not the last: 2.0.0, a
+major, dropped `trial_expired` before it. A field the API stopped serving keeps
+its column otherwise, as `retired`: `vpn.method`, gone from sdk-go v6, which
+`TestColumnsAreTheSDKsFields` exempts and the readable block leaves out unless
+`-f` names it alone (`--show-absent` and `-f vpn` skip it, 1.15.2).
 `--show-absent` lists `user_agent` only for a lookup that sent an agent (`Opts.AgentSent`):
 without one no plan answers it, so a `-` there would blame the plan.
 

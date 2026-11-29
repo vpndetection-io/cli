@@ -3,6 +3,7 @@ package main
 import (
 	"bufio"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"net/http"
@@ -16,6 +17,8 @@ import (
 	"time"
 
 	iputil "github.com/mslmio/libgo-iputil"
+	vpndetection "github.com/vpndetection-io/sdk-go/v6"
+
 	"github.com/vpndetection-io/cli/lib"
 )
 
@@ -300,7 +303,7 @@ func TestAFreeKeysRefusedBatchIsLookedUpOneByOne(t *testing.T) {
 		}
 		gets.Add(1)
 		_ = json.NewEncoder(w).Encode(map[string]any{
-			"ip": strings.TrimPrefix(r.URL.Path, "/"), "is_vpn": false, "trial_expired": true,
+			"ip": strings.TrimPrefix(r.URL.Path, "/"), "is_vpn": false, "cap_reached": false,
 		})
 	}))
 	t.Cleanup(api.Close)
@@ -508,8 +511,8 @@ func TestLookupReadsAListAfterAByteOrderMark(t *testing.T) {
 	}
 }
 
-// A core answer leaves the AS's type out, which sdk-go reads as "" until its
-// next major: every lookup prints it absent, the one served from the cache too,
+// A core answer leaves the AS's type out: every lookup prints it absent, the one
+// served from the cache too,
 // while a paid answer's "" for an address no AS announces stays "", and a bogon's,
 // which the SDK answers itself, keeps its own.
 func TestAnASTypeTheAnswerLeftOutIsAbsentNotEmpty(t *testing.T) {
@@ -562,13 +565,13 @@ func TestAnASTypeTheAnswerLeftOutIsAbsentNotEmpty(t *testing.T) {
 	}
 }
 
-// A free key's answer past its day's full answers leaves is_vpn out, which
-// sdk-go reads as false until its next major: it prints absent, never false,
-// in every format, while a served false stays false.
+// An answer without a key leaves is_vpn out past an address's first lookups of
+// the day: it prints absent, never false, in every format, while a served false
+// stays false.
 func TestAnIsVpnTheAnswerLeftOutIsAbsentNotFalse(t *testing.T) {
 	api := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		ip := strings.TrimPrefix(r.URL.Path, "/")
-		answer := map[string]any{"ip": ip, "is_tor": false, "is_relay": false, "trial_expired": true}
+		answer := map[string]any{"ip": ip, "is_tor": false, "is_relay": false}
 		if ip == "9.1.0.2" {
 			answer["is_vpn"] = false
 		}
@@ -603,6 +606,122 @@ func TestAnIsVpnTheAnswerLeftOutIsAbsentNotFalse(t *testing.T) {
 		if string(written) != want {
 			t.Errorf("%s: wrote\n%s\nwant\n%s", format, written, want)
 		}
+	}
+}
+
+// An answer with cap_reached true has the basics, past its organization's lookups
+// with every field, and fails the command once everything is printed: a capped
+// address prints as any other, its cap_reached true, the error naming the
+// allowance goes to standard error once, and it is never cached, so the run
+// after a reset asks again. A batch's capped entries do the same beside its
+// full answers.
+func TestACappedAnswerPrintsAndFailsTheCommand(t *testing.T) {
+	var requests atomic.Int32
+	answer := func(ip string) map[string]any {
+		if ip == "9.1.0.1" {
+			return map[string]any{"ip": ip, "is_tor": false, "cap_reached": true}
+		}
+		return map[string]any{"ip": ip, "is_vpn": false, "is_tor": false, "cap_reached": false}
+	}
+	api := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		requests.Add(1)
+		w.Header().Set("Content-Type", "application/json")
+		if r.Method != http.MethodPost {
+			_ = json.NewEncoder(w).Encode(answer(strings.TrimPrefix(r.URL.Path, "/")))
+			return
+		}
+		var in struct {
+			IPs []string `json:"ips"`
+		}
+		_ = json.NewDecoder(r.Body).Decode(&in)
+		results := map[string]any{}
+		for _, ip := range in.IPs {
+			results[ip] = answer(ip)
+		}
+		_ = json.NewEncoder(w).Encode(map[string]any{"results": results, "errors": map[string]any{}})
+	}))
+	t.Cleanup(api.Close)
+
+	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
+	t.Setenv("VPNDETECTION_API_KEY", "test-key")
+	t.Setenv("VPNDETECTION_SESSION", "")
+	savedConfig, savedBaseURL, savedNoCache := gConfig, fBaseURL, fNoCache
+	t.Cleanup(func() { gConfig, fBaseURL, fNoCache = savedConfig, savedBaseURL, savedNoCache })
+	gConfig, fBaseURL, fNoCache = NewConfig(), api.URL, false
+
+	for _, run := range []struct {
+		addrs []string
+		want  string
+	}{
+		{[]string{"9.1.0.1"}, `{"cap_reached":true,"ip":"9.1.0.1"}` + "\n"},
+		{[]string{"9.1.0.1", "9.1.0.2"},
+			`{"cap_reached":true,"ip":"9.1.0.1"}` + "\n" + `{"cap_reached":false,"ip":"9.1.0.2","is_vpn":false}` + "\n"},
+		{[]string{"9.1.0.1"}, `{"cap_reached":true,"ip":"9.1.0.1"}` + "\n"},
+	} {
+		var stdout *os.File
+		var err error
+		stderr, _ := captureFile(t, &os.Stderr, func() error {
+			stdout, err = captureStdout(t, func() error {
+				return runLookup(t.Context(), run.addrs,
+					lookupOpts{format: lib.FormatJSONL, fields: []string{"ip", "is_vpn", "cap_reached"}})
+			})
+			return nil
+		})
+		var apiErr *vpndetection.Error
+		if !errors.As(err, &apiErr) || apiErr.Kind != vpndetection.KindQuotaExceeded {
+			t.Errorf("%v: returned %v, want the capped answer's quota_exceeded", run.addrs, err)
+		}
+		if written, _ := io.ReadAll(stdout); string(written) != run.want {
+			t.Errorf("%v: wrote\n%s\nwant\n%s", run.addrs, written, run.want)
+		}
+		if written, _ := io.ReadAll(stderr); len(written) != 0 {
+			t.Errorf("%v: wrote to standard error before returning:\n%s", run.addrs, written)
+		}
+	}
+	if n := requests.Load(); n != 3 {
+		t.Errorf("sent %d request(s), want 3: a capped answer is never cached, a full one is", n)
+	}
+}
+
+// A free key may not batch, so each address is its own lookup, and a capped one
+// spends nothing: each address after it is still sent and answered with the basics.
+func TestACappedAnswerSendsTheNextLookup(t *testing.T) {
+	var gets atomic.Int32
+	api := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "application/json")
+		if r.Method == http.MethodPost {
+			w.WriteHeader(http.StatusPaymentRequired)
+			_, _ = fmt.Fprint(w, `{"error":"POST /batch needs a paid plan"}`)
+			return
+		}
+		gets.Add(1)
+		_ = json.NewEncoder(w).Encode(map[string]any{"ip": strings.TrimPrefix(r.URL.Path, "/"), "cap_reached": true})
+	}))
+	t.Cleanup(api.Close)
+
+	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
+	t.Setenv("VPNDETECTION_API_KEY", "free-key")
+	t.Setenv("VPNDETECTION_SESSION", "")
+	savedConfig, savedBaseURL, savedNoCache := gConfig, fBaseURL, fNoCache
+	t.Cleanup(func() { gConfig, fBaseURL, fNoCache = savedConfig, savedBaseURL, savedNoCache })
+	gConfig, fBaseURL, fNoCache = NewConfig(), api.URL, true
+	savedConcurrency := fConcurrency
+	t.Cleanup(func() { fConcurrency = savedConcurrency })
+	fConcurrency = 1
+
+	addrs := []string{"9.1.0.1", "9.1.0.2", "9.1.0.3"}
+	out, err := captureStdout(t, func() error {
+		return runLookup(t.Context(), addrs, lookupOpts{format: lib.FormatCSV, fields: []string{"ip", "cap_reached"}})
+	})
+	if err == nil {
+		t.Error("returned nil, want the capped answers' quota_exceeded")
+	}
+	if g := gets.Load(); int(g) != len(addrs) {
+		t.Errorf("sent %d GET(s), want one for each of %d", g, len(addrs))
+	}
+	written, _ := io.ReadAll(out)
+	if want := "ip,cap_reached\n9.1.0.1,true\n9.1.0.2,true\n9.1.0.3,true\n"; string(written) != want {
+		t.Errorf("wrote\n%s\nwant\n%s", written, want)
 	}
 }
 

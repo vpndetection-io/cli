@@ -11,6 +11,7 @@ import (
 	"github.com/spf13/pflag"
 
 	iputil "github.com/mslmio/libgo-iputil"
+	vpndetection "github.com/vpndetection-io/sdk-go/v6"
 
 	"github.com/vpndetection-io/cli/lib"
 )
@@ -60,6 +61,7 @@ func runLookup(ctx context.Context, args []string, opts lookupOpts) error {
 		writer     lib.Writer
 		flushed    bool
 		unanswered bool
+		cappedErr  error
 	)
 
 	// Buffered until the shape is known, because the format depends on the
@@ -102,14 +104,17 @@ func runLookup(ctx context.Context, args []string, opts lookupOpts) error {
 			if !ok {
 				continue
 			}
-			if answer.Err != nil {
+			if answer.Err != nil && answer.Result == nil {
 				unanswered = true
 				if err := writer.WriteError(ip, answer.Err); err != nil {
 					return err
 				}
 				continue
 			}
-			if err := writer.Write(ip, answer.Shown()); err != nil {
+			if answer.Err != nil && cappedErr == nil {
+				cappedErr = answer.Err
+			}
+			if err := writer.Write(ip, answer.Result); err != nil {
 				return err
 			}
 		}
@@ -136,6 +141,9 @@ func runLookup(ctx context.Context, args []string, opts lookupOpts) error {
 	}
 	if err := writer.Close(); err != nil {
 		return err
+	}
+	if cappedErr != nil {
+		return explain(cappedErr)
 	}
 	if unanswered {
 		return errUnanswered
@@ -165,11 +173,12 @@ var errNoInput = errors.New("no addresses in input")
 // errUnanswered is returned once every answer is written, when at least one
 // address got its error in place of an answer. It only sets the exit status,
 // so that a refused key or a spent allowance fails a script rather than
-// reading as an answer.
+// reading as an answer. A capped answer, printed with the rest, returns its
+// error in its place, which names the allowance.
 var errUnanswered = errors.New("not every address was answered")
 
 // writeOne renders one answer in the chosen format.
-func writeOne(ip string, answer Answer, opts lookupOpts) error {
+func writeOne(ip string, answer *vpndetection.Result, opts lookupOpts) error {
 	format := opts.format
 	if format == "" {
 		format = lib.Format(gConfig.Format)
@@ -182,7 +191,7 @@ func writeOne(ip string, answer Answer, opts lookupOpts) error {
 		ShowAbsent: opts.showAbsent,
 		Color:      !color.NoColor,
 	})
-	if err := w.Write(ip, answer.Shown()); err != nil {
+	if err := w.Write(ip, answer); err != nil {
 		return err
 	}
 	return w.Close()
