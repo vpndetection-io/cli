@@ -2,6 +2,14 @@
 
 What each release changed for you, newest first. Each line is a commit's summary, linked to its full description and diff. Releases before 1.3.2 are described by the commits between their tags.
 
+## 1.17.5 - 2026-11-29
+
+### Fixes
+
+- Read a free key's answer past its day's full answers, which has no is_vpn ([`18bdcbf`](https://github.com/vpndetection-io/cli/commit/18bdcbfed4e3823a022587ada0dea0aceeb8dab3))
+- whoami and the README say what a lookup answers past its allowance: the basics, without the VPN flag on a free key ([`b71a4aa`](https://github.com/vpndetection-io/cli/commit/b71a4aa24f55d2bf4303e2f7b0099650b71f8d9d))
+- Help and signup text: a free key's lookups past each day's first answer everything but the VPN flag ([`4a40095`](https://github.com/vpndetection-io/cli/commit/4a400956c8fb911a923c69f478b611bcaea158de))
+
 ## 1.17.4 - 2026-11-28
 
 ### Fixes
