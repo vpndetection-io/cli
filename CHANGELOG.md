@@ -2,6 +2,12 @@
 
 What each release changed for you, newest first. Each line is a commit's summary, linked to its full description and diff. Releases before 1.3.2 are described by the commits between their tags.
 
+## 2.0.0 - 2026-11-29
+
+### Breaking changes
+
+- Take sdk-go v6: a capped answer prints, then fails the command ([`629b837`](https://github.com/vpndetection-io/cli/commit/629b837a8b5a06a7f429499213fd77c41b908a08))
+
 ## 1.17.5 - 2026-11-29
 
 ### Fixes
