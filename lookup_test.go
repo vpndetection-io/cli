@@ -562,6 +562,50 @@ func TestAnASTypeTheAnswerLeftOutIsAbsentNotEmpty(t *testing.T) {
 	}
 }
 
+// A free key's answer past its day's full answers leaves is_vpn out, which
+// sdk-go reads as false until its next major: it prints absent, never false,
+// in every format, while a served false stays false.
+func TestAnIsVpnTheAnswerLeftOutIsAbsentNotFalse(t *testing.T) {
+	api := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		ip := strings.TrimPrefix(r.URL.Path, "/")
+		answer := map[string]any{"ip": ip, "is_tor": false, "is_relay": false, "trial_expired": true}
+		if ip == "9.1.0.2" {
+			answer["is_vpn"] = false
+		}
+		w.Header().Set("Content-Type", "application/json")
+		_ = json.NewEncoder(w).Encode(answer)
+	}))
+	t.Cleanup(api.Close)
+
+	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
+	t.Setenv("VPNDETECTION_API_KEY", "")
+	t.Setenv("VPNDETECTION_SESSION", "")
+	savedConfig, savedBaseURL, savedNoCache := gConfig, fBaseURL, fNoCache
+	t.Cleanup(func() { gConfig, fBaseURL, fNoCache = savedConfig, savedBaseURL, savedNoCache })
+	gConfig, fBaseURL, fNoCache = NewConfig(), api.URL, false
+
+	for _, format := range []lib.Format{lib.FormatJSONL, lib.FormatCSV} {
+		out, err := captureStdout(t, func() error {
+			return runLookup(t.Context(), []string{"9.1.0.1", "9.1.0.2"},
+				lookupOpts{format: format, fields: []string{"ip", "is_vpn"}})
+		})
+		if err != nil {
+			t.Fatal(err)
+		}
+		written, err := io.ReadAll(out)
+		if err != nil {
+			t.Fatal(err)
+		}
+		want := map[lib.Format]string{
+			lib.FormatJSONL: `{"ip":"9.1.0.1"}` + "\n" + `{"ip":"9.1.0.2","is_vpn":false}` + "\n",
+			lib.FormatCSV:   "ip,is_vpn\n9.1.0.1,\n9.1.0.2,false\n",
+		}[format]
+		if string(written) != want {
+			t.Errorf("%s: wrote\n%s\nwant\n%s", format, written, want)
+		}
+	}
+}
+
 // captureStdout runs fn with os.Stdout pointed at a file, and returns that file
 // rewound for reading, with fn's error.
 func captureStdout(t *testing.T, fn func() error) (*os.File, error) {

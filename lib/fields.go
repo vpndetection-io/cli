@@ -64,10 +64,10 @@ var Columns = []string{
 	"asn.asn", "asn.name", "asn.domain", "asn.type", "asn.prefix",
 
 	// On a free-plan key's answers alone: false for the day's lookups with every
-	// field, true once they are spent and the answer has the core fields.
+	// field, true once they are spent and the answer has the basics, without is_vpn.
 	"trial_expired",
 	// On a paid key's answers alone: false while the answer has every field, true
-	// once its organization's overage cap is reached and the answer has the core fields.
+	// once its organization's overage cap is reached and the answer has the basics and is_vpn.
 	"cap_reached",
 
 	// The services, carrier and satellite flags, each detail, and who uses and

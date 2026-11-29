@@ -115,11 +115,13 @@ func (a Answer) Shown() lib.Served {
 }
 
 // heldMembers names each member sdk-go keeps a plain value until its next major
-// although a core answer leaves it out, asn.type, as a condition for
+// although an answer can leave it out, as a condition for
 // middleware.MissingMembers, the SDK's one public reader of what the wire left
-// out.
+// out: asn.type, which a free-plan answer leaves out, and is_vpn, which a free
+// key's answer past its day's full answers does.
 var heldMembers = middleware.Conditions{{
-	"asn": middleware.BlockCondition{"type": "any"},
+	"is_vpn": true,
+	"asn":    middleware.BlockCondition{"type": "any"},
 }}
 
 // unservedIn names the members of heldMembers r's answer left out. The SDK
