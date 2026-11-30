@@ -3,7 +3,7 @@ package main
 import (
 	complete "github.com/mslmio/libgo-complete"
 	"github.com/mslmio/libgo-complete/predict"
-	"github.com/vpndetection-io/cli/lib"
+	"github.com/vpndetection-io/cli/v2/lib"
 )
 
 // formats is every --format value, offered wherever one is taken.

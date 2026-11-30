@@ -8,7 +8,7 @@ import (
 
 	vpndetection "github.com/vpndetection-io/sdk-go/v6"
 
-	"github.com/vpndetection-io/cli/lib"
+	"github.com/vpndetection-io/cli/v2/lib"
 )
 
 func printHelpWhoami() {

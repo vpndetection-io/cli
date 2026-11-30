@@ -8,7 +8,7 @@ import (
 	"sync"
 	"testing"
 
-	"github.com/vpndetection-io/cli/lib"
+	"github.com/vpndetection-io/cli/v2/lib"
 	vpndetection "github.com/vpndetection-io/sdk-go/v6"
 )
 

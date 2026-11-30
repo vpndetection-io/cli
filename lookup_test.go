@@ -19,7 +19,7 @@ import (
 	iputil "github.com/mslmio/libgo-iputil"
 	vpndetection "github.com/vpndetection-io/sdk-go/v6"
 
-	"github.com/vpndetection-io/cli/lib"
+	"github.com/vpndetection-io/cli/v2/lib"
 )
 
 // Chunking to the batch endpoint's 1000 belongs to the SDK, so the bulk path

@@ -1,4 +1,4 @@
-module github.com/vpndetection-io/cli
+module github.com/vpndetection-io/cli/v2
 
 go 1.26.0
 

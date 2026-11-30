@@ -6,7 +6,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/vpndetection-io/cli/lib"
+	"github.com/vpndetection-io/cli/v2/lib"
 )
 
 func printHelpConfig() {
