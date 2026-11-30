@@ -2,6 +2,12 @@
 
 What each release changed for you, newest first. Each line is a commit's summary, linked to its full description and diff. Releases before 1.3.2 are described by the commits between their tags.
 
+## 2.0.1 - 2026-11-30
+
+### Fixes
+
+- Move the module path to /v2 ([`0e2480e`](https://github.com/vpndetection-io/cli/commit/0e2480e6a38ee3c7a454accf8e3949c90c28b8ab))
+
 ## 2.0.0 - 2026-11-29
 
 ### Breaking changes
