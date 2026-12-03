@@ -11,7 +11,7 @@ Look up what an IP address is - a VPN exit, a hosting or CDN range, a bot, a Tor
 
 ## Getting Started
 
-No account is needed to try it: without a key, the free plan answers a number of lookups a day, each saying whether the address is a VPN, a Tor node, a relay or anycast, where it is, the AS that announces it and its hostname, one address per request. A free key answers those fields for every lookup and every field for each day's first lookups. A paid plan answers every field and looks addresses up in batches of up to 1,000. See the [plans](https://vpndetection.io/pricing).
+No account is needed to try it: without a key, the free plan answers a number of lookups a day, each saying whether the address is a VPN, a Tor node, a relay or anycast, where it is, the AS that announces it and its hostname, one address per request. A free key answers every field for each day's first lookups. After them it answers all of those but the VPN flag, and a lookup that gets such an answer exits 1. A paid plan answers every field and looks addresses up in batches of up to 1,000. See the [plans](https://vpndetection.io/pricing).
 
 ### macOS
 

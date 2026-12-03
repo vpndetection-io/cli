@@ -70,8 +70,8 @@ func cmdWhoami() error {
 		}
 		fmt.Println("not authenticated")
 		fmt.Println("\nLookups work without a key, a number a day: they answer VPN, Tor, relay, anycast,")
-		fmt.Println("location, asn and hostname. A free key answers those for every lookup, and every")
-		fmt.Println("field for each day's first lookups.")
+		fmt.Println("location, asn and hostname. A free key answers every field for each day's first")
+		fmt.Println("lookups, and all of those but the VPN flag after them.")
 		fmt.Printf("Run `%s login` to use a key, or `%s signup` to create a free account.\n", progBase, progBase)
 		return nil
 	}
