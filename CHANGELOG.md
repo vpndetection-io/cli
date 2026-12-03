@@ -2,6 +2,12 @@
 
 What each release changed for you, newest first. Each line is a commit's summary, linked to its full description and diff. Releases before 1.3.2 are described by the commits between their tags.
 
+## 2.0.2 - 2026-12-03
+
+### Fixes
+
+- Say a free key's answers past each day's first lack the VPN flag ([`e608100`](https://github.com/vpndetection-io/cli/commit/e608100bc954aa3a95c6420625e970401c213884))
+
 ## 2.0.1 - 2026-11-30
 
 ### Fixes
