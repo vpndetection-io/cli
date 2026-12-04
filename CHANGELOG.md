@@ -2,6 +2,13 @@
 
 What each release changed for you, newest first. Each line is a commit's summary, linked to its full description and diff. Releases before 1.3.2 are described by the commits between their tags.
 
+## 2.0.3 - 2026-12-04
+
+### Fixes
+
+- whoami shows a free key's usage against its quota, and that past it a lookup is refused ([`c244310`](https://github.com/vpndetection-io/cli/commit/c24431090a20f90ba9343488209c9b1b0afdefff))
+- Help and README: a free key answers the core fields on its organization's quota ([`43d494d`](https://github.com/vpndetection-io/cli/commit/43d494d5c9951f294b95d97c34fd865699a793d2))
+
 ## 2.0.2 - 2026-12-03
 
 ### Fixes
