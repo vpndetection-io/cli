@@ -28,7 +28,10 @@ one-character fingerprint - the two keys they sample differ at any width.
 `quota_exceeded` for an answer with `cap_reached` true, the answer as the error's
 `Result`: `capped()` keeps both in `Answer`, `runLookup` prints it as any answer
 and returns its error once the rest is written, and `lookupEach` never reads it
-as a spent allowance, whose error has no `Result`. A cache entry carries
+as a spent allowance, whose error has no `Result`. Since 2026-12-04 the API sends no capped answer: past
+any quota, a free key's included, it answers `429` without `Retry-After`, the spent case, which
+`lookupEach` stores in `spent` and answers every later address with unsent (a paid batch fails the
+chunk). The capped path stays for an older API's answer. A cache entry carries
 `v: 2` from 2.0.0: an older one read a left-out `is_vpn` or `asn.type` as
 `false` or `""`, which v6's pointers would serve as answered, so it is a miss.
 
