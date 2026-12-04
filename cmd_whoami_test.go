@@ -47,8 +47,8 @@ func TestWhoamiWithNoKey(t *testing.T) {
 	}
 }
 
-// whoami names the plan as the API serves it, never from its key, which a plan keeps however it is
-// renamed: a renamed free plan keeps its daily lines, and a paid plan shows its name and tier.
+// whoami names the plan and its tier as the API serves them, never from its key, which a plan keeps
+// however it is renamed, and shows a free key's usage as a paid key's, against its quota.
 func TestWhoamiNamesThePlanAsServed(t *testing.T) {
 	for _, c := range []struct {
 		plan    string
@@ -57,12 +57,12 @@ func TestWhoamiNamesThePlanAsServed(t *testing.T) {
 	}{
 		{
 			`{"key":"free","name":"Free","tier":"free"}`,
-			[]string{"plan         Free\n", "every field  37 of 100 lookups today\n"},
-			"\nfields ",
+			[]string{"plan         Free\n", "fields       free tier\n", "used         37 of 100\n"},
+			"today",
 		},
 		{
 			`{"key":"free","name":"Open","tier":"free"}`,
-			[]string{"plan         Open\n", "every field  37 of 100 lookups today\n"},
+			[]string{"plan         Open\n", "used         37 of 100\n"},
 			"Free",
 		},
 		{
@@ -74,7 +74,7 @@ func TestWhoamiNamesThePlanAsServed(t *testing.T) {
 		out := whoamiAgainst(t, `{"org_id":"f32191d0-ef02-450e-a505-eb5814c35cab",`+
 			`"apikey":{"id":"10c2b437-3aa2-4a63-bd17-8e7c8c7f0def",`+
 			`"expires":null,"allowed_cidrs":[]},`+
-			`"plan":`+c.plan+`,"usage":{"requests":37,"quota":100,"hard_limit":null,`+
+			`"plan":`+c.plan+`,"usage":{"requests":37,"quota":100,"hard_limit":100,`+
 			`"window_start":"2026-11-11T00:00:00Z","window_end":"2099-11-12T00:00:00Z"}}`)
 		for _, want := range c.want {
 			if !strings.Contains(out, want) {
@@ -87,37 +87,29 @@ func TestWhoamiNamesThePlanAsServed(t *testing.T) {
 	}
 }
 
-// A free key's lookups with every field are a day's, its usage window (2026-11-28): whoami says
-// what a lookup past them gets and when they reset, spent or not, and never names a trial.
-func TestWhoamiSaysWhenAFreeKeysDayResets(t *testing.T) {
-	for _, requests := range []string{"37", "100"} {
-		out := whoamiAgainst(t, `{"org_id":"f32191d0-ef02-450e-a505-eb5814c35cab",`+
-			`"apikey":{"id":"10c2b437-3aa2-4a63-bd17-8e7c8c7f0def","expires":null,"allowed_cidrs":[]},`+
-			`"plan":{"key":"free","name":"Free","tier":"free"},"usage":{"requests":`+requests+
-			`,"quota":100,"hard_limit":null,"window_start":"2099-11-11T00:00:00Z",`+
-			`"window_end":"2099-11-12T00:00:00Z"}}`)
-		want := "\npast it      a lookup prints the basics, no VPN flag, and exits 1, until they reset\n" +
-			"resets       2099-11-12T00:00:00Z (in "
-		if !strings.Contains(out, want) || strings.Contains(out, "trial") {
-			t.Errorf("%s of 100: want %q, and no trial:\n%s", requests, want, out)
-		}
-	}
-}
-
-// A paid key's hard limit, its quota while overage is off or the overage cap, says what a lookup
-// past it gets; with no limit, requests past the quota are billed as overage.
+// Past a hard limit the API refuses a lookup until usage resets (2026-12-04), a free key's quota
+// included: whoami says so, and when, and never that a lookup past it gets the basics. Overage moves
+// the hard limit to its cap, or removes it, and lookups past the quota are billed.
 func TestWhoamiSaysWhatHappensPastTheHardLimit(t *testing.T) {
-	for _, c := range []struct{ limit, want, notWant string }{
-		{"100", "hard limit   100\npast it      a lookup prints the basics, no VPN flag, unbilled, and exits 1, " +
-			"until usage resets\n", "billed as overage"},
-		{"null", "hard limit   none; requests above the quota are billed as overage\n", "past it"},
+	const refused = "past it      a lookup is refused, and exits 1, until the quota resets\n" +
+		"resets       2099-11-12T00:00:00Z (in "
+	for _, c := range []struct{ plan, requests, limit, want, notWant string }{
+		{"free", "37", "100", refused, "overage"},
+		{"free", "100", "100", refused, "basics"},
+		{"max", "37", "100", "used         37 of 100\n             [", "overage"},
+		{"max", "37", "100", refused, "basics"},
+		{"max", "137", "500", "overage cap  500; lookups past the quota are billed as overage\n" + refused, "basics"},
+		{"max", "37", "null", "overage      lookups past the quota are billed as overage, with no overage cap set\n" +
+			"resets       ", "past it"},
 	} {
 		out := whoamiAgainst(t, `{"org_id":"f32191d0-ef02-450e-a505-eb5814c35cab",`+
 			`"apikey":{"id":"10c2b437-3aa2-4a63-bd17-8e7c8c7f0def","expires":null,"allowed_cidrs":[]},`+
-			`"plan":{"key":"max","name":"Max","tier":"max"},"usage":{"requests":37,"quota":100,`+
-			`"hard_limit":`+c.limit+`,"window_start":"2026-11-11T00:00:00Z","window_end":"2099-11-12T00:00:00Z"}}`)
+			`"plan":{"key":"`+c.plan+`","name":"Plan","tier":"max"},"usage":{"requests":`+c.requests+
+			`,"quota":100,"hard_limit":`+c.limit+`,"window_start":"2026-11-11T00:00:00Z",`+
+			`"window_end":"2099-11-12T00:00:00Z"}}`)
 		if !strings.Contains(out, c.want) || strings.Contains(out, c.notWant) {
-			t.Errorf("hard_limit %s: want %q and no %q:\n%s", c.limit, c.want, c.notWant, out)
+			t.Errorf("%s, %s used, hard_limit %s: want %q and no %q:\n%s",
+				c.plan, c.requests, c.limit, c.want, c.notWant, out)
 		}
 	}
 }

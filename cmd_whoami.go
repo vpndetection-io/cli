@@ -18,14 +18,14 @@ func printHelpWhoami() {
 Aliases: entitlement
 
 Description:
-  Which credential this machine uses, the plan behind it, and how much of the
-  allowance has been spent.
+  Which credential this machine uses, the plan behind it, and how much of its
+  quota has been used.
 
-  Usage counts against the anniversary of your subscription, not the calendar
-  month and not the billing period, and it is the same number a lookup is
-  gated on. It can lag a few seconds behind what you have just sent. On the
-  free plan it counts today's lookups with every field instead, which reset at
-  midnight UTC.
+  Usage counts from the anniversary of your subscription, or of your
+  organization's creation on the free plan, not the calendar month and not the
+  billing period, and it is the same number a lookup is gated on. It can lag a
+  few seconds behind what you have just sent. Past the quota a lookup is
+  refused until the quota resets, unless overage is turned on in Billing.
 
 Examples:
   $ %[1]s whoami
@@ -69,10 +69,9 @@ func cmdWhoami() error {
 			return fmt.Errorf("not authenticated; run `%s login`, or set VPNDETECTION_API_KEY", progBase)
 		}
 		fmt.Println("not authenticated")
-		fmt.Println("\nLookups work without a key, a number a day: they answer VPN, Tor, relay, anycast,")
-		fmt.Println("location, asn and hostname. A free key answers every field for each day's first")
-		fmt.Println("lookups, and all of those but the VPN flag after them.")
-		fmt.Printf("Run `%s login` to use a key, or `%s signup` to create a free account.\n", progBase, progBase)
+		fmt.Printf("\nRun `%s login` to use a key, or `%s signup` to create a free account.\n", progBase, progBase)
+		fmt.Println("A free key answers VPN, Tor, relay, anycast, location, asn and hostname on its")
+		fmt.Println("organization's quota, and a paid plan answers every field.")
 		return nil
 	}
 
@@ -107,22 +106,8 @@ func cmdWhoami() error {
 		fmt.Printf("expires      %s\n", acct.Apikey.Expires.Format(time.RFC3339))
 	}
 
-	// The plan's name as the API serves it, never one built from its key: a plan can be renamed,
-	// and its key never is, which is why the key alone decides the free plan's lines.
+	// The plan's name as the API serves it, never one built from its key: a plan can be renamed.
 	fmt.Printf("\nplan         %s\n", acct.Plan.Name)
-	if acct.Plan.Key == freePlanKey {
-		// The free plan: every field on the quota's worth of lookups each UTC day, the usage window,
-		// and the basics, without the VPN flag, past it, which a lookup prints and exits 1 on.
-		fmt.Printf("every field  %s of %s lookups today\n",
-			humanCount(acct.Usage.Requests), humanCount(acct.Usage.Quota))
-		if acct.Usage.Quota > 0 {
-			fmt.Printf("             %s\n", usageBar(acct.Usage.Requests, acct.Usage.Quota))
-		}
-		fmt.Printf("past it      a lookup prints the basics, no VPN flag, and exits 1, until they reset\n")
-		fmt.Printf("resets       %s (%s)\n",
-			acct.Usage.WindowEnd.Format(time.RFC3339), until(acct.Usage.WindowEnd))
-		return nil
-	}
 	fmt.Printf("fields       %s tier\n", acct.Plan.Tier)
 
 	fmt.Printf("\nused         %s of %s\n",
@@ -130,15 +115,17 @@ func cmdWhoami() error {
 	if acct.Usage.Quota > 0 {
 		fmt.Printf("             %s\n", usageBar(acct.Usage.Requests, acct.Usage.Quota))
 	}
-	// Null means never, which is NOT zero - an uncapped paid plan has no stop.
-	if acct.Usage.HardLimit == nil {
-		fmt.Printf("hard limit   none; requests above the quota are billed as overage\n")
-	} else {
-		// The quota while overage is off, the default, or the overage cap set in Billing: past
-		// either, a lookup is answered with the basics and cap_reached, not billed, and exits 1.
-		fmt.Printf("hard limit   %s\n", humanCount(*acct.Usage.HardLimit))
-		fmt.Printf("past it      a lookup prints the basics, no VPN flag, unbilled, and exits 1, " +
-			"until usage resets\n")
+	// The hard limit is the quota while overage is off, the default and the free plan's only
+	// state, or the overage cap set in Billing; null means overage with no cap, which is NOT zero.
+	// Past a hard limit the API refuses a lookup, a 429 without Retry-After, until usage resets.
+	switch limit := acct.Usage.HardLimit; {
+	case limit == nil:
+		fmt.Printf("overage      lookups past the quota are billed as overage, with no overage cap set\n")
+	case *limit > acct.Usage.Quota:
+		fmt.Printf("overage cap  %s; lookups past the quota are billed as overage\n", humanCount(*limit))
+		fmt.Printf("past it      a lookup is refused, and exits 1, until the quota resets\n")
+	default:
+		fmt.Printf("past it      a lookup is refused, and exits 1, until the quota resets\n")
 	}
 	fmt.Printf("resets       %s (%s)\n",
 		acct.Usage.WindowEnd.Format(time.RFC3339), until(acct.Usage.WindowEnd))
@@ -159,15 +146,11 @@ func usageBar(used, quota int64) string {
 		float64(used)/float64(quota)*100)
 }
 
-// freePlanKey is the plan an org with no subscription is on, a key that never changes whatever the
-// plan is called.
-const freePlanKey = "free"
-
-// quotaText renders an allowance, naming a plan that includes none rather than
+// quotaText renders a quota, naming a plan that includes none rather than
 // printing a bare 0 the reader has to interpret.
 func quotaText(quota int64) string {
 	if quota <= 0 {
-		return "no included allowance"
+		return "no included quota"
 	}
 	return humanCount(quota)
 }
