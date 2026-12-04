@@ -45,11 +45,9 @@ Description:
   your API keys this machine should hold, and nothing is typed or pasted here.
   If no browser opens, both URLs are printed.
 
-  You do not need an account to try this tool: without a key, the free plan
-  answers a number of lookups a day, each saying whether an address is a VPN, a
-  Tor node, a relay or anycast, where it is, its AS and its hostname. A free
-  account's key answers every field for each day's first lookups and all of
-  those but the VPN flag after them, and a paid plan answers them all.
+  A free account's key answers whether an address is a VPN, a Tor node, a relay
+  or anycast, where it is, its AS and its hostname, on its organization's
+  quota, and a paid plan answers every field.
 
 Options:
   --no-browser

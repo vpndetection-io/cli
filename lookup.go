@@ -172,9 +172,9 @@ var errNoInput = errors.New("no addresses in input")
 
 // errUnanswered is returned once every answer is written, when at least one
 // address got its error in place of an answer. It only sets the exit status,
-// so that a refused key or a spent allowance fails a script rather than
-// reading as an answer. A capped answer, printed with the rest, returns its
-// error in its place, which names the allowance.
+// so that a refused key or a spent quota fails a script rather than reading
+// as an answer. A capped answer, printed with the rest, returns its error in
+// its place, which names the quota.
 var errUnanswered = errors.New("not every address was answered")
 
 // writeOne renders one answer in the chosen format.

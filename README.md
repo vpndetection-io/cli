@@ -11,7 +11,7 @@ Look up what an IP address is - a VPN exit, a hosting or CDN range, a bot, a Tor
 
 ## Getting Started
 
-No account is needed to try it: without a key, the free plan answers a number of lookups a day, each saying whether the address is a VPN, a Tor node, a relay or anycast, where it is, the AS that announces it and its hostname, one address per request. A free key answers every field for each day's first lookups. After them it answers all of those but the VPN flag, and a lookup that gets such an answer exits 1. A paid plan answers every field and looks addresses up in batches of up to 1,000. See the [plans](https://vpndetection.io/pricing).
+Start with a free key: `vpndetection signup` creates an account and signs this machine in. A free key answers whether an address is a VPN, a Tor node, a relay or anycast, where it is, the AS that announces it and its hostname, one address per request, on your organization's quota. Past the quota a lookup is refused, and exits 1, until the quota resets. A paid plan answers every field and looks addresses up in batches of up to 1,000. See the [plans](https://vpndetection.io/pricing).
 
 ### macOS
 
@@ -120,7 +120,7 @@ Usage: vpndetection <ip | cidr | range | file>... [<opts>]
 
 ### Login
 
-You can use the CLI without an account, but a key widens the answer and raises your allowance. `vpndetection login` opens your browser, you confirm a short code, and you pick which of your API keys this machine should hold:
+Your key decides which fields an answer carries and the quota your lookups count against. `vpndetection login` opens your browser, you confirm a short code, and you pick which of your API keys this machine should hold:
 
 ```console
 $ vpndetection login
@@ -227,7 +227,7 @@ Output formats are `--pretty`, `--json`, `--jsonl`, `--csv` and `--yaml`.
 
 ### Crawler verification
 
-`--user-agent` sends a visitor's User-Agent with every address, and on a paid plan or a free key's answers with every field, each answer's `user_agent` names the agent, its kind, and whether this address bears it out: `verified`, `spoofed`, `unverifiable` or `not_bot`. So a request claiming to be Googlebot can be checked against the address it came from:
+`--user-agent` sends a visitor's User-Agent with every address, and on a paid plan each answer's `user_agent` names the agent, its kind, and whether this address bears it out: `verified`, `spoofed`, `unverifiable` or `not_bot`. So a request claiming to be Googlebot can be checked against the address it came from:
 
 ```console
 $ vpndetection bulk 66.249.66.1 146.70.116.130 -f ip,user_agent --csv \
@@ -241,18 +241,14 @@ One agent goes with every address in a run.
 
 ### Exit status
 
-A lookup exits 1 when any address could not be answered, and 0 when every one was. Whatever went wrong - a key the API refused, a spent allowance, the API out of reach - that address gets its error in the output, in place of its answer, and every other address is answered as usual. A script that can live with gaps adds `|| true` and finds them in the output:
+A lookup exits 1 when any address could not be answered, and 0 when every one was. Whatever went wrong - a key the API refused, a spent quota, the API out of reach - that address gets its error in the output, in place of its answer, and every other address is answered as usual. A script that can live with gaps adds `|| true` and finds them in the output:
 
 ```console
 $ vpndetection bulk addresses.txt --jsonl > answers.jsonl || true
 $ jq -r 'select(.error) | .ip' answers.jsonl
 ```
 
-A lookup also exits 1 once your organization's lookups with every field are used, so a script doesn't run on without the fields it was built on. Past them, each answer has the basics alone and `cap_reached` set to `true`. The CLI prints it as any other answer, writes the error to standard error once every address is printed, and exits 1. To find those answers, select on the flag:
-
-```console
-$ jq -r 'select(.cap_reached) | .ip' answers.jsonl
-```
+Once your organization's quota is used, the API refuses lookups until the quota resets, and the command exits 1 with that error. `vpndetection whoami` shows how much of the quota is used and when it resets.
 
 CSV has no column for an error, so with `--csv` a failed address's row holds the address alone, and its error goes to standard error.
 
@@ -291,12 +287,11 @@ fields       max tier
 
 used         412,908 of 1,000,000
              [################                        ] 41.3%
-hard limit   1,000,000
-past it      a lookup prints the basics, no VPN flag, unbilled, and exits 1, until usage resets
+past it      a lookup is refused, and exits 1, until the quota resets
 resets       2026-10-04T07:00:00Z (in 20d)
 ```
 
-With overage turned on in Billing, `hard limit` is your overage cap, or `none` without one, and lookups past the quota are billed as overage. Also spelled `entitlement`. Usage counts against the anniversary of your subscription, not the calendar month and not the billing period, and it is the same number a lookup is gated on. On the free plan, `whoami` shows today's lookups with every field instead, out of how many each day gets, and when they reset.
+With overage turned on in Billing, lookups past the quota are billed as overage, and `overage cap` shows the cap you set, past which a lookup is refused; `overage` says when there is none. Also spelled `entitlement`. Usage counts from the anniversary of your subscription, or of your organization's creation on the free plan, not the calendar month and not the billing period, and it is the same number a lookup is gated on.
 
 ### Databases
 
@@ -368,17 +363,17 @@ How much you get back per lookup depends on the plan behind your key. See the [p
 
 A paid plan names whose bot uses an address `is_bot` flags: its operator, its user agents, what they do and whether the operator vouches for it. In CSV `is_bot` follows `is_cdn`, and the `bot` columns follow the `cdn` ones.
 
-A lookup sent with `--user-agent` gets `user_agent` on a paid plan or in a free key's answers with every field: the agent it names, its kind and whether the address bears it out. Its three columns are CSV's last, and empty for a lookup sent without one.
+A lookup sent with `--user-agent` gets `user_agent` on a paid plan: the agent it names, its kind and whether the address bears it out. Its three columns are CSV's last, and empty for a lookup sent without one.
 
 A paid plan also says whether the address is a mobile carrier's or a satellite link's and whether it runs SSH, SMTP, a web server, an open DNS resolver or BitTorrent, each with its detail, plus its city, the company using it and its abuse contact. In CSV these columns come after `cap_reached`, so no earlier column moves, and `web` is one column holding its list as JSON.
 
 **A field your plan does not include is missing from the answer, not `false`.** `is_tor` absent means we did not check; `is_tor: false` means we checked and it is not a Tor node. The readable output prints only what you were served; CSV writes an empty cell for absent and the literal `false` for false. `--show-absent` renders the lot.
 
-Each answer to a key carries `cap_reached`. It's `false` while the answer has every field, and `true` once your organization's lookups with every field are used: a free key's for the UTC day, or a paid key's quota with overage off or its overage cap. Such an answer has the basics alone, without `is_vpn`, isn't billed, and makes the command exit 1, as Exit status describes. `vpndetection whoami` shows how many are left and when they reset.
+Each answer to a key carries `cap_reached`, which is `false`: past your organization's quota a lookup is refused rather than answered with fewer fields, as Exit status describes.
 
 ## Caching
 
-Answers are cached on disk, so looking the same address up twice costs one request rather than two. An answer with `cap_reached` set to `true` isn't cached, so once the day's lookups with every field reset, you subscribe or your cap is raised, the next lookup gets every field.
+Answers are cached on disk, so looking the same address up twice costs one request rather than two.
 
 ```bash
 vpndetection cache info

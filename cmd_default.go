@@ -23,15 +23,12 @@ Description:
 
   An address that could not be answered gets its error in the output, in
   place of an answer (on standard error with --csv), and the command then
-  exits 1. So does an answer with cap_reached true, which has the basics
-  alone once your organization's lookups with every field are used: it
-  prints as any other, and its error goes to standard error.
+  exits 1. Past your organization's quota the API refuses lookups until the
+  quota resets, which fails the command the same way.
 
-  It works with no account at all, for a number of lookups a day: each answers
-  whether the address is a VPN, a Tor node, a relay or anycast, with its
-  location, asn and hostname. A free account's key answers every field for
-  each day's first lookups and all of those but the VPN flag after them, and a
-  paid plan answers every field and looks addresses up in batches.
+  A free account's key answers whether the address is a VPN, a Tor node, a
+  relay or anycast, with its location, asn and hostname, on its organization's
+  quota. A paid plan answers every field and looks addresses up in batches.
 
 Examples:
   # One address.

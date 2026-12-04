@@ -19,8 +19,7 @@ Description:
 
   An address that could not be answered gets its error in the output, or on
   standard error with --csv, and the command then exits 1, so a script can tell.
-  An answer with cap_reached true, the basics alone once your organization's
-  lookups with every field are used, prints as any other and exits 1 too.
+  Past your organization's quota the API refuses lookups until it resets.
 
   With no arguments and a terminal, it reads addresses typed one per line and
   stops at a blank line.

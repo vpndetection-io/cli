@@ -24,7 +24,7 @@ type Client struct {
 	api   *vpndetection.Client
 	cache *Cache
 	key   string
-	// spent is the refusal of a spent allowance, which answers every later lookup unsent.
+	// spent is the refusal of a spent quota, which answers every later lookup unsent.
 	spent atomic.Pointer[vpndetection.Error]
 }
 
@@ -104,10 +104,11 @@ type Answer struct {
 	Err    error
 }
 
-// capped is the answer a capped lookup raised quota_exceeded for, or nil. Past
-// its organization's lookups with every field the API answers with the basics
-// and cap_reached true, which the SDK raises with the answer as the error's
-// Result: printed as any answer, it still fails the command.
+// capped is the answer a capped lookup raised quota_exceeded for, or nil. The
+// SDK raises an answer with cap_reached true with the answer as the error's
+// Result: printed as any answer, it still fails the command. The API refuses a
+// lookup past its organization's quota instead since 2026-12-04, an error with
+// no Result, so this holds only for an answer an older API served.
 func capped(err error) *vpndetection.Result {
 	var apiErr *vpndetection.Error
 	if errors.As(err, &apiErr) && apiErr.Kind == vpndetection.KindQuotaExceeded {
@@ -187,8 +188,8 @@ func (c *Client) LookupBatch(
 // lookupEach answers addresses one GET each, at the batch width, for a caller
 // whose batch is refused: no key, or a key on the free plan. A 429 with
 // Retry-After is the free rate, which the SDK waits out and retries; one without
-// is a spent allowance, a keyless day's, which it never retries, and which
-// answers every address after it without a request. A capped answer spends
+// is a spent quota, which it never retries, and which answers every address
+// after it without a request. A capped answer spends
 // nothing: the next address's answer still has the basics.
 func (c *Client) lookupEach(
 	ctx context.Context, ips []string, agent string,
@@ -291,7 +292,7 @@ func explain(err error) error {
 		if key, _ := gConfig.ResolveKey(); key == "" {
 			return fmt.Errorf("%w\n`%s signup` creates a free account and signs this machine in", err, progBase)
 		}
-		return fmt.Errorf("%w\nsee `%s whoami` for the allowance and when it resets", err, progBase)
+		return fmt.Errorf("%w\nsee `%s whoami` for the quota and when it resets", err, progBase)
 	case vpndetection.KindRateLimited:
 		return fmt.Errorf("%w\nslow down, or lower --concurrency", err)
 	}
