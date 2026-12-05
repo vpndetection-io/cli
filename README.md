@@ -5,7 +5,7 @@
 
 The official command line interface for the [VPNDetection](https://vpndetection.io) API.
 
-Look up what an IP address is - a VPN exit, a hosting or CDN range, a bot, a Tor node, a privacy relay, or a residential, datacenter or mobile proxy - one address at a time or a few million, and download the licensed databases.
+Look up what an IP address is - a VPN exit, a hosting or CDN range, a bot, a Tor node, a privacy relay, or a residential, datacenter, ISP or mobile proxy - one address at a time or a few million, and download the licensed databases.
 
 ![The CLI looking up one address, then a list of four piped in as CSV](https://raw.githubusercontent.com/vpndetection-io/cli/main/assets/demo.gif)
 
@@ -363,7 +363,9 @@ How much you get back per lookup depends on the plan behind your key. See the [p
 
 A paid plan names whose bot uses an address `is_bot` flags: its operator, its user agents, what they do and whether the operator vouches for it. In CSV `is_bot` follows `is_cdn`, and the `bot` columns follow the `cdn` ones.
 
-A lookup sent with `--user-agent` gets `user_agent` on a paid plan: the agent it names, its kind and whether the address bears it out. Its three columns are CSV's last, and empty for a lookup sent without one.
+A lookup sent with `--user-agent` gets `user_agent` on a paid plan: the agent it names, its kind and whether the address bears it out. Its three columns are empty for a lookup sent without one.
+
+A paid plan also says whether the address is an ISP proxy, `is_ispproxy`: a proxy server in a datacenter, on address space an internet service provider registers or announces. Its `ispproxy` detail names the proxy network, the first and last day the address was listed, and a confidence of `high`, `medium` or `low`. The readable output lists it beside the other proxies; in CSV its columns are the last, after `user_agent`'s, so no earlier column moves.
 
 A paid plan also says whether the address is a mobile carrier's or a satellite link's and whether it runs SSH, SMTP, a web server, an open DNS resolver or BitTorrent, each with its detail, plus its city, the company using it and its abuse contact. In CSV these columns come after `cap_reached`, so no earlier column moves, and `web` is one column holding its list as JSON.
 

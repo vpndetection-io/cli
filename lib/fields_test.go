@@ -255,12 +255,20 @@ func TestColumnsAreTheSDKsFields(t *testing.T) {
 
 // Flags and Objects are what the readable block lists Columns by, so a flag or
 // an object Columns gains and they do not name prints apart from its family.
+// A flag appended to Columns may be listed beside its family instead, as
+// placedAfter names: is_ispproxy, 2.1.0, after is_mobproxy, the answer's order.
 func TestFlagsAndObjectsFollowColumns(t *testing.T) {
+	placedAfter := map[string]string{"is_ispproxy": "is_mobproxy"}
 	var flags, objects []string
 	seen := map[string]bool{}
 	for _, col := range Columns {
-		if strings.HasPrefix(col, "is_") && col != "is_bogon" {
+		if strings.HasPrefix(col, "is_") && col != "is_bogon" && placedAfter[col] == "" {
 			flags = append(flags, col)
+			for placed, anchor := range placedAfter {
+				if anchor == col && slices.Contains(Columns, placed) {
+					flags = append(flags, placed)
+				}
+			}
 		}
 		if obj, _, nested := strings.Cut(col, "."); nested && !seen[obj] {
 			objects = append(objects, obj)
@@ -310,8 +318,8 @@ func TestProviderNameFollowsItsProvider(t *testing.T) {
 			names++
 		}
 	}
-	if names != 10 {
-		t.Errorf("Columns names %d provider_name fields, want 10", names)
+	if names != 11 {
+		t.Errorf("Columns names %d provider_name fields, want 11", names)
 	}
 }
 

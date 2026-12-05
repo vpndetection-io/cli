@@ -1,6 +1,6 @@
 # VPNDetection CLI
 
-The official command line for the [VPNDetection](https://vpndetection.io) API. It looks up what an IP address is (a VPN exit, a hosting or CDN range, a Tor node, a privacy relay, or a residential, datacenter or mobile proxy), one address at a time or a few million.
+The official command line for the [VPNDetection](https://vpndetection.io) API. It looks up what an IP address is (a VPN exit, a hosting or CDN range, a Tor node, a privacy relay, or a residential, datacenter, ISP or mobile proxy), one address at a time or a few million.
 
 The full guide is at [docs.vpndetection.io/integrations/cli](https://docs.vpndetection.io/integrations/cli), and the source at [github.com/vpndetection-io/cli](https://github.com/vpndetection-io/cli).
 

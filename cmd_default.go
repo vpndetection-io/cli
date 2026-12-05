@@ -15,7 +15,7 @@ func printHelpDefault() {
 
 Description:
   Look up what an address is: a VPN exit, a hosting or CDN range, a Tor node, a
-  privacy relay, or a residential, datacenter or mobile proxy.
+  privacy relay, or a residential, datacenter, ISP or mobile proxy.
 
   Addresses, CIDRs, ranges and file paths are all accepted, in any mix, from
   arguments and standard input at the same time. One address prints a readable

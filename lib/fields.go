@@ -21,6 +21,8 @@ import (
 // right after its provider, and 1.16.0 put is_bot after is_cdn and bot after
 // cdn, the answer's order, each moving every column after it. 2.0.0 dropped
 // trial_expired, which the API no longer answers, moving every column after it.
+// is_ispproxy and ispproxy joined at the end in 2.1.0; Flags and Objects list
+// them after mobproxy, the answer's order.
 //
 // vpn.method keeps its column, always empty: no plan is answered with it since
 // 2026-10-20, and dropping it would move every column after it.
@@ -94,6 +96,12 @@ var Columns = []string{
 	// Only to a lookup that sent a visitor's agent, on a paid plan or a full free answer,
 	// from 1.17.0: the agent it names, its kind, and whether the address bears it out.
 	"user_agent.agent", "user_agent.kind", "user_agent.verdict",
+
+	// ISP Proxy IP, from 2.1.0: a datacenter proxy on an internet service
+	// provider's address space, with a confidence rather than sightings.
+	"is_ispproxy",
+	"ispproxy.provider", "ispproxy.provider_name", "ispproxy.first_seen", "ispproxy.last_seen",
+	"ispproxy.confidence",
 }
 
 // retired are columns no answer carries any more, kept so no CSV column moves.
@@ -101,10 +109,11 @@ var Columns = []string{
 // all they can be.
 var retired = map[string]bool{"vpn.method": true}
 
-// Flags are the top-level booleans, which is what a summary line shows.
+// Flags are the top-level booleans, which is what a summary line shows, in the
+// order the answer carries them.
 var Flags = []string{
 	"is_vpn", "is_hosting", "is_relay", "is_tor",
-	"is_cdn", "is_bot", "is_resproxy", "is_dcproxy", "is_mobproxy", "is_pubproxy",
+	"is_cdn", "is_bot", "is_resproxy", "is_dcproxy", "is_mobproxy", "is_ispproxy", "is_pubproxy",
 	"is_anycast", "is_carrier", "is_satellite", "is_ssh", "is_smtp", "is_web", "is_dns_resolver",
 	"is_bittorrent",
 }
@@ -216,7 +225,7 @@ func (r Record) Get(field string) Cell { return r[field] }
 // carries whole, the company and abuse contact, and the visitor's agent.
 var Objects = []string{
 	"vpn", "hosting", "relay", "tor", "cdn", "bot", "resproxy", "dcproxy", "mobproxy",
-	"pubproxy", "carrier", "satellite", "ssh", "smtp", "dns_resolver", "bittorrent",
+	"ispproxy", "pubproxy", "carrier", "satellite", "ssh", "smtp", "dns_resolver", "bittorrent",
 	"location", "asn", "company", "abuse", "user_agent",
 }
 
