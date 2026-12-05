@@ -63,11 +63,12 @@ must not move; the readable block lists it with its object all the same.
 Three exceptions were chosen, not followed, each moving every column after it:
 1.10.0 put `is_pubproxy` at column 11 with the other flags, 1.13.0 each
 `provider_name` right after its object's `provider`, and 1.16.0 `is_bot` after
-`is_cdn` and `bot.*` after `cdn.*`, the answer's order. Ask again for
-the next field rather than place it by any precedent. `TestColumnsAreTheSDKsFields`
-fails on the sdk-go bump that brings a field the list does not name, and
-`TestFlagsAndObjectsFollowColumns` when `Flags` or `Objects` misses a flag or
-object it gains, which the readable block would print apart from its family.
+`is_cdn` and `bot.*` after `cdn.*`, the answer's order. 2.1.0 appended `is_ispproxy` and `ispproxy.*`
+but lists them after `mobproxy` in the readable block, the answer's order,
+which `placedAfter` in `TestFlagsAndObjectsFollowColumns` records: that test
+fails when `Flags` or `Objects` misses a flag or object Columns gains, or lists
+one apart from its family, and `TestColumnsAreTheSDKsFields` on the sdk-go bump
+that brings a field the list does not name.
 Since 1.15.0 the readable order is no longer Columns': `Objects` holds each
 flag's detail in `Flags`' order, then location, asn, company and abuse, and the
 block ends with `cap_reached`, though its column, 87, is not the last: 2.0.0, a
