@@ -2,6 +2,16 @@
 
 What each release changed for you, newest first. Each line is a commit's summary, linked to its full description and diff. Releases before 1.3.2 are described by the commits between their tags.
 
+## 2.1.0 - 2026-12-05
+
+### Features
+
+- Take sdk-go v6.2.0: is_ispproxy and ispproxy ([`f826810`](https://github.com/vpndetection-io/cli/commit/f8268100743ccc50cd411cfc90ab7f0e4ed72c11))
+
+### Fixes
+
+- Store text: ISP proxies, and a free key's answer on its quota ([`64c3a6c`](https://github.com/vpndetection-io/cli/commit/64c3a6ca56368413954a8c032ca5df2b0f4391ab))
+
 ## 2.0.3 - 2026-12-04
 
 ### Fixes
