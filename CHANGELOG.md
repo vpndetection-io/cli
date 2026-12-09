@@ -2,6 +2,12 @@
 
 What each release changed for you, newest first. Each line is a commit's summary, linked to its full description and diff. Releases before 1.3.2 are described by the commits between their tags.
 
+## 2.1.1 - 2026-12-09
+
+### Fixes
+
+- Build on Go 1.27.5, which fixes encoding/json, mime and net/http ([`c12560b`](https://github.com/vpndetection-io/cli/commit/c12560b63951c4c5b45fa929d70d6d661cee72c4))
+
 ## 2.1.0 - 2026-12-05
 
 ### Features
