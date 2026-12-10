@@ -65,7 +65,13 @@ iwr -useb https://github.com/vpndetection-io/cli/releases/latest/download/window
 ### Docker
 
 ```bash
-docker run --rm ghcr.io/vpndetection-io/cli 146.70.116.130
+docker run --rm -e VPNDETECTION_API_KEY ghcr.io/vpndetection-io/cli 146.70.116.130
+```
+
+The same image is on Docker Hub as `vpndetection/cli`. A container has no signed-in session, so pass your API key from the environment, and add `-i` to pipe a list in:
+
+```bash
+docker run --rm -i -e VPNDETECTION_API_KEY vpndetection/cli bulk --csv < addresses.txt > answers.csv
 ```
 
 ### Using `go install`
