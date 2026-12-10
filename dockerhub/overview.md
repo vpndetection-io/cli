@@ -6,11 +6,7 @@ The full guide is at [docs.vpndetection.io/integrations/cli](https://docs.vpndet
 
 ## Usage
 
-```bash
-docker run --rm vpndetection/cli 146.70.116.130
-```
-
-No key is needed to try it, and a free key answers more. Pass yours from the environment for every field your plan includes:
+Pass your API key from the environment. A free one, with no card, is at [app.vpndetection.io](https://app.vpndetection.io), and a paid plan's key answers every field the plan includes:
 
 ```bash
 docker run --rm -e VPNDETECTION_API_KEY vpndetection/cli 146.70.116.130
