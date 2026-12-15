@@ -11,7 +11,7 @@ Look up what an IP address is - a VPN exit, a hosting or CDN range, a bot, a Tor
 
 ## Getting Started
 
-Start with a free key: `vpndetection signup` creates an account and signs this machine in. A free key answers whether an address is a VPN, a Tor node, a relay or anycast, where it is, the AS that announces it and its hostname, one address per request, on your organization's quota. Past the quota a lookup is refused, and exits 1, until the quota resets. A paid plan answers every field and looks addresses up in batches of up to 1,000. See the [plans](https://vpndetection.io/pricing).
+Start with a free key: `vpndetection signup` creates an account and signs this machine in. A free key answers whether an address is a VPN, a Tor node, a relay or anycast, where it is, the AS that announces it and its hostname, one address per request, on your organization's quota. Past the quota a lookup is refused, and exits 1, until the quota resets. A paid plan answers more fields, at the volume you need, and looks addresses up in batches of up to 1,000. See [pricing](https://vpndetection.io/pricing).
 
 ### macOS
 
@@ -233,7 +233,7 @@ Output formats are `--pretty`, `--json`, `--jsonl`, `--csv` and `--yaml`.
 
 ### Crawler verification
 
-`--user-agent` sends a visitor's User-Agent with every address, and on a paid plan each answer's `user_agent` names the agent, its kind, and whether this address bears it out: `verified`, `spoofed`, `unverifiable` or `not_bot`. So a request claiming to be Googlebot can be checked against the address it came from:
+`--user-agent` sends a visitor's User-Agent with every address, and on a plan that includes it each answer's `user_agent` names the agent, its kind, and whether this address bears it out: `verified`, `spoofed`, `unverifiable` or `not_bot`. So a request claiming to be Googlebot can be checked against the address it came from:
 
 ```console
 $ vpndetection bulk 66.249.66.1 146.70.116.130 -f ip,user_agent --csv \
@@ -288,8 +288,8 @@ from         session default
 api          https://api.vpndetection.io
 org          85bb51e4-2eb6-4a31-8e4d-02ba8b98fe61
 
-plan         Data
-fields       max tier
+plan         <your plan>
+fields       <its field tier> tier
 
 used         412,908 of 1,000,000
              [################                        ] 41.3%
@@ -367,13 +367,13 @@ Note that as long as the `COMP_LINE` environment variable is provided to the bin
 
 How much you get back per lookup depends on the plan behind your key. See the [plans](https://vpndetection.io/pricing) for what each includes. All examples in this document use a key with everything enabled.
 
-A paid plan names whose bot uses an address `is_bot` flags: its operator, its user agents, what they do and whether the operator vouches for it. In CSV `is_bot` follows `is_cdn`, and the `bot` columns follow the `cdn` ones.
+A paid plan that includes it names whose bot uses an address `is_bot` flags: its operator, its user agents, what they do and whether the operator vouches for it. In CSV `is_bot` follows `is_cdn`, and the `bot` columns follow the `cdn` ones.
 
-A lookup sent with `--user-agent` gets `user_agent` on a paid plan: the agent it names, its kind and whether the address bears it out. Its three columns are empty for a lookup sent without one.
+A lookup sent with `--user-agent` gets `user_agent` on a paid plan that includes it: the agent it names, its kind and whether the address bears it out. Its three columns are empty for a lookup sent without one.
 
-A paid plan also says whether the address is an ISP proxy, `is_ispproxy`: a proxy server in a datacenter, on address space an internet service provider registers or announces. Its `ispproxy` detail names the proxy network, the first and last day the address was listed, and a confidence of `high`, `medium` or `low`. The readable output lists it beside the other proxies; in CSV its columns are the last, after `user_agent`'s, so no earlier column moves.
+A paid plan that includes it also says whether the address is an ISP proxy, `is_ispproxy`: a proxy server in a datacenter, on address space an internet service provider registers or announces. Its `ispproxy` detail names the proxy network, the first and last day the address was listed, and a confidence of `high`, `medium` or `low`. The readable output lists it beside the other proxies; in CSV its columns are the last, after `user_agent`'s, so no earlier column moves.
 
-A paid plan also says whether the address is a mobile carrier's or a satellite link's and whether it runs SSH, SMTP, a web server, an open DNS resolver or BitTorrent, each with its detail, plus its city, the company using it and its abuse contact. In CSV these columns come after `cap_reached`, so no earlier column moves, and `web` is one column holding its list as JSON.
+A paid plan that includes them also says whether the address is a mobile carrier's or a satellite link's and whether it runs SSH, SMTP, a web server, an open DNS resolver or BitTorrent, each with its detail, plus its city, the company using it and its abuse contact. In CSV these columns come after `cap_reached`, so no earlier column moves, and `web` is one column holding its list as JSON.
 
 **A field your plan does not include is missing from the answer, not `false`.** `is_tor` absent means we did not check; `is_tor: false` means we checked and it is not a Tor node. The readable output prints only what you were served; CSV writes an empty cell for absent and the literal `false` for false. `--show-absent` renders the lot.
 

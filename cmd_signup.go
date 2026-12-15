@@ -47,7 +47,8 @@ Description:
 
   A free account's key answers whether an address is a VPN, a Tor node, a relay
   or anycast, where it is, its AS and its hostname, on its organization's
-  quota, and a paid plan answers every field.
+  quota. A paid plan answers more fields, at the volume you need:
+  https://vpndetection.io/pricing
 
 Options:
   --no-browser

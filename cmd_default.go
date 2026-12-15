@@ -28,7 +28,8 @@ Description:
 
   A free account's key answers whether the address is a VPN, a Tor node, a
   relay or anycast, with its location, asn and hostname, on its organization's
-  quota. A paid plan answers every field and looks addresses up in batches.
+  quota. A paid plan answers more fields, at the volume you need, and looks
+  addresses up in batches: https://vpndetection.io/pricing
 
 Examples:
   # One address.
@@ -75,10 +76,9 @@ Options:
     --retries <n>
       retries per request.
     --user-agent <agent>
-      a visitor's User-Agent, sent with every address. On a paid plan, or in a
-      free key's answers with every field, each answer's user_agent then names
-      the agent, its kind, and whether this address bears it out: verified,
-      spoofed, unverifiable or not_bot.
+      a visitor's User-Agent, sent with every address. On a plan that includes
+      it, each answer's user_agent then names the agent, its kind, and whether
+      this address bears it out: verified, spoofed, unverifiable or not_bot.
     --version, -v, --vsn
       print the version.
     --help, -h

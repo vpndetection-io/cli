@@ -71,7 +71,8 @@ func cmdWhoami() error {
 		fmt.Println("not authenticated")
 		fmt.Printf("\nRun `%s login` to use a key, or `%s signup` to create a free account.\n", progBase, progBase)
 		fmt.Println("A free key answers VPN, Tor, relay, anycast, location, asn and hostname on its")
-		fmt.Println("organization's quota, and a paid plan answers every field.")
+		fmt.Println("organization's quota. A paid plan answers more fields, at the volume you need:")
+		fmt.Println("https://vpndetection.io/pricing")
 		return nil
 	}
 
