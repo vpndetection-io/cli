@@ -88,8 +88,8 @@ Binaries are published for 23 platform and architecture pairs on the [releases p
 
 ```bash
 # Linux amd64; for Windows use ".zip" instead of ".tar.gz"
-curl -LO https://github.com/vpndetection-io/cli/releases/download/v2.1.1/vpndetection_2.1.1_linux_amd64.tar.gz
-tar -xzf vpndetection_2.1.1_linux_amd64.tar.gz
+curl -LO https://github.com/vpndetection-io/cli/releases/download/v2.1.2/vpndetection_2.1.2_linux_amd64.tar.gz
+tar -xzf vpndetection_2.1.2_linux_amd64.tar.gz
 sudo mv vpndetection /usr/local/bin/
 ```
 

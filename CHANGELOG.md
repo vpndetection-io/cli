@@ -2,6 +2,12 @@
 
 What each release changed for you, newest first. Each line is a commit's summary, linked to its full description and diff. Releases before 1.3.2 are described by the commits between their tags.
 
+## 2.1.2 - 2026-12-15
+
+### Fixes
+
+- Say a paid plan answers more fields, not every field ([`b2fb3dc`](https://github.com/vpndetection-io/cli/commit/b2fb3dcb9959c3a7c0775871dfc2504108b56bbe))
+
 ## 2.1.1 - 2026-12-09
 
 ### Fixes
