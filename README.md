@@ -1,9 +1,9 @@
-# [<img src="https://s3.vpndetection.io/vpndetection-public/brand/mark.svg" alt="VPNDetection" height="28"/>](https://vpndetection.io/) VPNDetection CLI
+# [<img src="https://s3.vpndetection.io/vpndetection-public/brand/mark.svg" alt="VPNDetection" height="28"/>](https://vpndetection.io/?utm_source=readme&utm_medium=referral&utm_campaign=cli) VPNDetection CLI
 
 [![release](https://img.shields.io/github/v/release/vpndetection-io/cli)](https://github.com/vpndetection-io/cli/releases)
 [![license](https://img.shields.io/github/license/vpndetection-io/cli)](LICENSE)
 
-The official command line interface for the [VPNDetection](https://vpndetection.io) API.
+The official command line interface for the [VPNDetection](https://vpndetection.io/?utm_source=readme&utm_medium=referral&utm_campaign=cli) API.
 
 Look up what an IP address is - a VPN exit, a hosting or CDN range, a bot, a Tor node, a privacy relay, or a residential, datacenter, ISP or mobile proxy - one address at a time or a few million, and download the licensed databases.
 
@@ -11,7 +11,7 @@ Look up what an IP address is - a VPN exit, a hosting or CDN range, a bot, a Tor
 
 ## Getting Started
 
-Start with a free key: `vpndetection signup` creates an account and signs this machine in. A free key answers whether an address is a VPN, a Tor node, a relay or anycast, where it is, the AS that announces it and its hostname, one address per request, on your organization's quota. Past the quota a lookup is refused, and exits 1, until the quota resets. A paid plan answers more fields, at the volume you need, and looks addresses up in batches of up to 1,000. See [pricing](https://vpndetection.io/pricing).
+Start with a free key: `vpndetection signup` creates an account and signs this machine in. A free key answers whether an address is a VPN, a Tor node, a relay or anycast, where it is, the AS that announces it and its hostname, one address per request, on your organization's quota. Past the quota a lookup is refused, and exits 1, until the quota resets. A paid plan answers more fields, at the volume you need, and looks addresses up in batches of up to 1,000. See [pricing](https://vpndetection.io/pricing?utm_source=readme&utm_medium=referral&utm_campaign=cli).
 
 ### macOS
 
@@ -365,7 +365,7 @@ Note that as long as the `COMP_LINE` environment variable is provided to the bin
 
 ## Data
 
-How much you get back per lookup depends on the plan behind your key. See the [plans](https://vpndetection.io/pricing) for what each includes. All examples in this document use a key with everything enabled.
+How much you get back per lookup depends on the plan behind your key. See the [plans](https://vpndetection.io/pricing?utm_source=readme&utm_medium=referral&utm_campaign=cli) for what each includes. All examples in this document use a key with everything enabled.
 
 A paid plan that includes it names whose bot uses an address `is_bot` flags: its operator, its user agents, what they do and whether the operator vouches for it. In CSV `is_bot` follows `is_cdn`, and the `bot` columns follow the `cdn` ones.
 
@@ -421,7 +421,7 @@ There are official VPNDetection client libraries available for many languages in
 
 VPN Detection API: Accurate anonymity detection identifying VPNs, residential proxies, hosting servers, Tor nodes, CDNs, relays and more.
 
-[<picture><source media="(prefers-color-scheme: dark)" srcset="https://s3.vpndetection.io/vpndetection-public/brand/logo-dark.svg"><img src="https://s3.vpndetection.io/vpndetection-public/brand/logo.svg" alt="VPNDetection" height="40"/></picture>](https://vpndetection.io/)
+[<picture><source media="(prefers-color-scheme: dark)" srcset="https://s3.vpndetection.io/vpndetection-public/brand/logo-dark.svg"><img src="https://s3.vpndetection.io/vpndetection-public/brand/logo.svg" alt="VPNDetection" height="40"/></picture>](https://vpndetection.io/?utm_source=readme&utm_medium=referral&utm_campaign=cli)
 
 ## License
 
