@@ -2,6 +2,12 @@
 
 What each release changed for you, newest first. Each line is a commit's summary, linked to its full description and diff. Releases before 1.3.2 are described by the commits between their tags.
 
+## 2.1.3 - 2026-12-21
+
+### Fixes
+
+- Take sdk-go v6.2.1: a capped answer says the quota is used up ([`ec33c40`](https://github.com/vpndetection-io/cli/commit/ec33c402e0d0d393c5e1639f83a562880e1665dc))
+
 ## 2.1.2 - 2026-12-15
 
 ### Fixes
