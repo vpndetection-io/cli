@@ -342,7 +342,7 @@ vpndetection completion install
 
 Start a new shell afterwards to pick it up.
 
-Installed with Homebrew, and ran this on a version before 2.1.4? Run it once more after you upgrade. Older versions pointed your shell at a file that `brew upgrade` deletes, so pressing Tab prints `No such file or directory`.
+Installed with Homebrew, and ran this on a version before 2.1.4? After you upgrade, run `vpndetection completion uninstall`, then `vpndetection completion install`, once. Older versions pointed your shell at a file that `brew upgrade` deletes, so pressing Tab prints `No such file or directory`.
 
 If you want to customize the installation (for example when the auto-installation does not work as expected), you can request the completion line for each shell instead:
 
