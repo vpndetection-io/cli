@@ -6,7 +6,7 @@
 
 set -e
 
-VSN="${VSN:-2.1.3}"
+VSN="${VSN:-2.1.4}"
 case "$(uname -m)" in
     x86_64)  ARCH=amd64 ;;
     i386|i686) ARCH=386 ;;

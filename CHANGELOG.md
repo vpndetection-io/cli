@@ -2,6 +2,12 @@
 
 What each release changed for you, newest first. Each line is a commit's summary, linked to its full description and diff. Releases before 1.3.2 are described by the commits between their tags.
 
+## 2.1.4 - 2026-12-23
+
+### Fixes
+
+- Keep shell completion working after a Homebrew upgrade ([`c1e7df0`](https://github.com/vpndetection-io/cli/commit/c1e7df05beafa3d1d66117c8921cd81d670ba9c5))
+
 ## 2.1.3 - 2026-12-21
 
 ### Fixes
