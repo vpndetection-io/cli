@@ -7,6 +7,7 @@ What each release changed for you, newest first. Each line is a commit's summary
 ### Fixes
 
 - Keep shell completion working after a Homebrew upgrade ([`c1e7df0`](https://github.com/vpndetection-io/cli/commit/c1e7df05beafa3d1d66117c8921cd81d670ba9c5))
+- After a Homebrew upgrade, run completion uninstall, then install, once ([`a701f6a`](https://github.com/vpndetection-io/cli/commit/a701f6a658f52e461afdbc365d65769739c69e69))
 
 ## 2.1.3 - 2026-12-21
 
