@@ -3,15 +3,32 @@
 [![release](https://img.shields.io/github/v/release/vpndetection-io/cli)](https://github.com/vpndetection-io/cli/releases)
 [![license](https://img.shields.io/github/license/vpndetection-io/cli)](LICENSE)
 
-The official command line interface for the [VPNDetection](https://vpndetection.io/?utm_source=readme&utm_medium=referral&utm_campaign=cli) API.
-
-Look up what an IP address is - a VPN exit, a hosting or CDN range, a bot, a Tor node, a privacy relay, or a residential, datacenter, ISP or mobile proxy - one address at a time or a few million, and download the licensed databases.
+Look up an IP address, a range or a file of a few million from your terminal: VPN, proxy, Tor, relay, server or bot, as text, CSV or JSON. This is the official command line of [VPNDetection](https://vpndetection.io/?utm_source=readme&utm_medium=referral&utm_campaign=cli), a single binary for Linux, macOS, Windows and the BSDs.
 
 ![The CLI looking up one address, then a list of four piped in as CSV](https://raw.githubusercontent.com/vpndetection-io/cli/main/assets/demo.gif)
 
 ## Getting Started
 
-Start with a free key: `vpndetection signup` creates an account and signs this machine in. A free key answers whether an address is a VPN, a Tor node, a relay or anycast, where it is, the AS that announces it and its hostname, one address per request, on your organization's quota. Past the quota a lookup is refused, and exits 1, until the quota resets. A paid plan answers more fields, at the volume you need, and looks addresses up in batches of up to 1,000. See [pricing](https://vpndetection.io/pricing?utm_source=readme&utm_medium=referral&utm_campaign=cli).
+Somebody spent last night guessing coupon codes in your shop, and the access log has the address behind every guess. This counts what those addresses were:
+
+```bash
+grep 'POST /coupon' access.log | awk '{print $1}' | sort -u |
+    vpndetection bulk --csv -f is_relay,is_tor,is_vpn | sort | uniq -c
+```
+
+```text
+     27 false,false,false
+     90 false,false,true
+     36 false,true,false
+      1 is_relay,is_tor,is_vpn
+      6 true,false,false
+```
+
+The line that was counted once is the CSV's header, and it names the columns. Addresses that got no answer would be counted as `,,`. The night is made up, but its 159 addresses are real: 90 of them are VPN servers and 36 are Tor nodes. Honest customers use both, so **limit** what comes from there to a few wrong codes an hour, and keep the form open. The six in the last line came through a privacy relay, as an iPhone does with iCloud Private Relay, and hide nothing on purpose. Leave them alone, whatever their other columns say.
+
+That took a free key. Once the tool is installed, `vpndetection signup` opens your browser, makes the account (no card) and signs this machine in. If you have an account, `vpndetection login` does the second half.
+
+## Install it
 
 ### macOS
 
@@ -21,13 +38,15 @@ brew tap vpndetection-io/tap
 brew install vpndetection
 ```
 
-Homebrew won't load a formula from a third-party tap until you trust it. Skip that first line and it fails with `invalid syntax in tap!`, which is misleading: the formula is fine. `brew trust` arrived in Homebrew 7, so run `brew update` first if it comes back as an unknown command.
+Homebrew won't load a formula from somebody else's tap until you trust it. If yours says `invalid syntax in tap!` or doesn't know `brew trust`, it's an old one, so run `brew update` and start again. To do without Homebrew:
 
-The CLI needs macOS 13 Ventura or later. [1.2.0](https://github.com/vpndetection-io/cli/releases/tag/v1.2.0) is the last release that runs on macOS 12 Monterey.
+```bash
+curl -Ls https://github.com/vpndetection-io/cli/releases/latest/download/macos.sh | sh
+```
 
-### Debian / Ubuntu
+You need macOS 13 Ventura or newer. On macOS 12, take [1.2.0](https://github.com/vpndetection-io/cli/releases/tag/v1.2.0), the last release that runs there.
 
-Install from our apt repository, which keeps the CLI up to date with `apt upgrade`:
+### Debian and Ubuntu
 
 ```bash
 sudo install -d -m 0755 /etc/apt/keyrings
@@ -36,9 +55,9 @@ echo "deb [signed-by=/etc/apt/keyrings/vpndetection.asc] https://apt.vpndetectio
 sudo apt update && sudo apt install vpndetection
 ```
 
-The repository is signed by the key with fingerprint `C3C925C1865A4A1044BAAF0A3D9720189DDF8688`, and apt refuses an index it did not sign. If you added the repository with `[trusted=yes]` before, replace that line with the one above: apt still installs from it, but warns on every update that it cannot check the signature.
+After that, `apt upgrade` brings each new release. The key's fingerprint is `C3C925C1865A4A1044BAAF0A3D9720189DDF8688`. If your sources still have a line of ours with `[trusted=yes]`, put the one above in its place, or every update will warn that it can't check the signature.
 
-Or install a single `.deb` without the repository:
+For the package alone, without the repository:
 
 ```bash
 curl -Ls https://github.com/vpndetection-io/cli/releases/latest/download/deb.sh | sh
@@ -50,13 +69,7 @@ curl -Ls https://github.com/vpndetection-io/cli/releases/latest/download/deb.sh 
 winget install VPNDetection.CLI
 ```
 
-Or with Chocolatey:
-
-```powershell
-choco install vpndetection
-```
-
-Or install for the current user, which needs no admin rights:
+With Chocolatey it's `choco install vpndetection`, from an administrator's shell. This script needs neither tool, and installs for your account alone:
 
 ```powershell
 iwr -useb https://github.com/vpndetection-io/cli/releases/latest/download/windows.ps1 | iex
@@ -65,355 +78,147 @@ iwr -useb https://github.com/vpndetection-io/cli/releases/latest/download/window
 ### Docker
 
 ```bash
-docker run --rm -e VPNDETECTION_API_KEY ghcr.io/vpndetection-io/cli 146.70.116.130
+docker run --rm -i -e VPNDETECTION_API_KEY ghcr.io/vpndetection-io/cli bulk --csv < addresses.txt > answers.csv
 ```
 
-The same image is on Docker Hub as `vpndetection/cli`. A container has no signed-in session, so pass your API key from the environment, and add `-i` to pipe a list in:
+The container knows nothing of a sign-in on your machine, which is why the key comes from the environment. `-i` lets the list in. Docker Hub has the same image as `vpndetection/cli`.
+
+### Any other system
+
+The [releases page](https://github.com/vpndetection-io/cli/releases) has a binary for each, FreeBSD, OpenBSD, NetBSD and Solaris among them. On a 64-bit Linux:
 
 ```bash
-docker run --rm -i -e VPNDETECTION_API_KEY vpndetection/cli bulk --csv < addresses.txt > answers.csv
-```
-
-### Using `go install`
-
-```bash
-go install github.com/vpndetection-io/cli/v2@latest
-```
-
-The binary is named after the module, so rename it to `vpndetection` if you want the examples below to read the same.
-
-### Using `curl` / `wget`
-
-Binaries are published for 23 platform and architecture pairs on the [releases page](https://github.com/vpndetection-io/cli/releases). Pick yours:
-
-```bash
-# Linux amd64; for Windows use ".zip" instead of ".tar.gz"
 curl -LO https://github.com/vpndetection-io/cli/releases/download/v2.1.4/vpndetection_2.1.4_linux_amd64.tar.gz
 tar -xzf vpndetection_2.1.4_linux_amd64.tar.gz
 sudo mv vpndetection /usr/local/bin/
 ```
 
-macOS has a one-line installer that picks the right architecture for you:
+The binaries aren't code-signed, so macOS and Windows may ask before they run one for the first time. If you'd rather compile it, `go install github.com/vpndetection-io/cli/v2@latest` leaves a binary called `cli`, which you'll want to rename, and `./scripts/build.sh` in a clone puts one in `build/`. Both take Go 1.26 or newer.
+
+## See who they were
+
+Ninety VPN servers don't have to be ninety people. With a key on [a paid plan](https://vpndetection.io/pricing?utm_source=readme&utm_medium=referral&utm_campaign=cli), the answer names the service behind each one. Save the addresses from above as `guesses.txt`, then:
 
 ```bash
-curl -Ls https://github.com/vpndetection-io/cli/releases/latest/download/macos.sh | sh
+vpndetection bulk guesses.txt --jsonl -f vpn.provider_name |
+    jq -r '.vpn.provider_name // empty' | sort | uniq -c | sort -rn
 ```
 
-Note that the binaries are not code-signed, so macOS Gatekeeper will ask before running one the first time, and Windows SmartScreen may warn.
+```text
+     34 Mullvad
+     32 Surfshark
+     24 NordVPN
+```
 
-### From source
+So count wrong codes by service and not by address, or every new server brings a few more guesses with it.
+
+| Add | For |
+| --- | --- |
+| `--csv` | a spreadsheet or a database: a header, then an address a line |
+| `--jsonl` | `jq` and other programs: an answer a line |
+| `--json` | one object with the addresses as its keys |
+| `--yaml` | the same, held in memory to the end, so not for a long list |
+| `--pretty` | reading it yourself |
+
+One address, as in `vpndetection 146.70.102.48`, prints the readable form, and two or more print JSON. `bulk` never prints the readable form unless you ask, so a script gets the same shape for a list of one. `-f` picks fields by name, dotted inside an object, and `-f vpn` takes the whole object. List `ip` first, as in `-f ip,is_vpn`, or a line of CSV doesn't say whose it is.
+
+## Give it a list
+
+Addresses, networks such as `198.51.100.0/24`, ranges such as `198.51.100.7-198.51.100.20`, names of files and standard input can all go into one command. Every address in a network is a lookup, so a `/16` takes 65,536 from your quota. Private and reserved ones are answered on your machine and take none. (A log full of them has recorded [your own proxy](https://docs.vpndetection.io/get-started/visitor-address?utm_source=readme&utm_medium=referral&utm_campaign=cli) in place of the visitors.)
+
+**In a file or a pipe, put one address on each line.** Two of them joined by a comma, the way `X-Forwarded-For` ends up in some logs, count as a range from the one to the other, and that can be millions of lookups. Whatever isn't an address is skipped without a word, which is right for a header and wrong for an address in quotation marks or with a comma after it. Something you type yourself is checked, so a misspelled file name stops the command.
+
+A long list prints as it goes and doesn't fill your memory. On a paid plan the addresses travel up to 1,000 a request. With a free key each is a request of its own, which is slower and takes the same from your quota. Answers stay on your disk for an hour, so running the same list again costs nothing for the addresses it already has.
+
+With a free key, take private addresses out of the list first. Up to 2.1.4, a single `10.0.0.7` among them can make every public address come back as `POST /batch needs a paid plan`. This drops the ones a log usually has:
 
 ```bash
-git clone https://github.com/vpndetection-io/cli
-cd cli
-./scripts/build.sh
+grep -vE '^(10|127|192\.168|172\.(1[6-9]|2[0-9]|3[01]))\.' addresses.txt | vpndetection bulk --csv -f ip,is_tor,is_vpn
 ```
 
-The result lands in `build/`. Go 1.26 or newer.
+`vpndetection myip` takes no list. It looks up the address you're coming from, so on a VPN you see the VPN's.
 
-## Quick Start
+## In a script, watch the exit code
 
-### Default help message
+The command exits with 0 when every address got an answer and with 1 when one of them didn't, whatever the reason. The others are still in the output, and the one that failed has its error there:
 
-Invoking the CLI with nothing shows what it can do:
-
-```console
-$ vpndetection
-Usage: vpndetection <ip | cidr | range | file>... [<opts>]
-       vpndetection <cmd> [<opts>] [<args>]
-...
+```bash
+vpndetection bulk addresses.txt --jsonl > answers.jsonl < /dev/null || true
+jq -r 'select(.error) | .ip' answers.jsonl > again.txt
 ```
 
-### Login
+`< /dev/null` is for jobs where standard input stays open, since `bulk` reads it as well and would wait. CSV has no room for an error, so there the address stands in a row of empty cells and the reason goes to standard error. An address with no answer hasn't been cleared, so give it whatever [this moment calls for without one](https://docs.vpndetection.io/get-started/production?utm_source=readme&utm_medium=referral&utm_campaign=cli).
 
-Your key decides which fields an answer carries and the quota your lookups count against. `vpndetection login` opens your browser, you confirm a short code, and you pick which of your API keys this machine should hold:
+When your organization's quota is used, the rest of the list comes back as `quota_exceeded`. `vpndetection whoami` shows how much of it is used and when it resets.
 
-```console
-$ vpndetection login
-opened your browser to finish signing in.
+## Sign in once, or bring a key
 
-  https://app.vpndetection.io/device
+`vpndetection login` shows a short code, opens the browser, and asks which of your keys this machine should hold. No key is typed, so none ends up in your shell's history. Over SSH it prints the link, and you can open that on your phone. `login --paste` asks for a key instead. `vpndetection logout` forgets the key and ends the sign-in, though the key itself works until you revoke it [in the console](https://app.vpndetection.io/api/keys?utm_source=readme&utm_medium=referral&utm_campaign=cli).
 
-and confirm this code:  MA8A-T2WQ
+In a CI job, set `VPNDETECTION_API_KEY` from its secret store and don't log in. `--key` exists as well, but while the command runs, anyone on that machine can read it in the process list.
 
-waiting for you to approve...
-stored key mk_9************************************Etjx in session "default", now active
+If you work for two organizations, give each a session:
+
+```bash
+vpndetection login --session work
+vpndetection --session work whoami    # this once
+vpndetection session use work         # from now on
 ```
 
-Nothing is typed or pasted here, so the key never reaches your shell history. If no browser opens, the URL is printed and you can open it anywhere, including on your phone - which is what makes this work over SSH.
+A key in `VPNDETECTION_API_KEY` wins over any session, even one you name with `--session`. The `from` line of `whoami` says which key you're really using.
 
-`vpndetection signup` is the same thing with the sign-up page first, so a new account and a working CLI are one step.
+## Check a crawler's name against its address
 
-For a CI job, set `VPNDETECTION_API_KEY` in the job's environment from your CI's secret store instead. Every command reads it, so nothing is stored on the runner, and the key never sits on a command line, where every account on the machine can read it from the process list:
-
-```console
-$ export VPNDETECTION_API_KEY=...
-$ vpndetection 146.70.116.130
-```
-
-`vpndetection login --paste` prompts for one without opening a browser, and `vpndetection logout` signs this machine out, which ends the authorization rather than only deleting the local file.
-
-### My IP
+`--user-agent` sends what a visitor called itself along with each address. On a paid plan that includes the verdict, the answer says whether the address bears it out:
 
 ```console
-$ vpndetection myip
-ip        146.70.116.130
-is_bogon  false
-is_vpn    true
-```
-
-This is the address our edge observed, so behind a proxy or a VPN it reports the exit you left through.
-
-### Any IP
-
-```console
-$ vpndetection 146.70.116.130
-ip                     146.70.116.130
-is_bogon               false
-is_vpn                 true
-is_hosting             true
-is_relay               false
-is_tor                 false
-is_cdn                 false
-is_bot                 false
-vpn.provider           mullvad
-vpn.provider_name      Mullvad
-vpn.last_seen          2026-09-12
-hosting.provider       m247
-hosting.provider_name  M247
-hosting.confidence     high
-```
-
-Private, reserved and documentation addresses are answered locally without a request, so they cost nothing and work offline.
-
-### Piping
-
-Addresses can come from standard input, and from arguments, at the same time:
-
-```console
-$ cat addresses.txt | vpndetection
-$ vpndetection 1.1.1.1 8.8.8.0/24 9.9.9.1-9.9.9.9 addresses.txt
-```
-
-Anything resolving to more than one address prints JSON keyed by address; a single address prints the readable block. That follows the resolved **count**, so `10.0.0.1/32` is one and `10.0.0.0/30` is four.
-
-### Field filter
-
-```console
-$ vpndetection 146.70.116.130 -f is_vpn
-is_vpn  true
-
-$ vpndetection 146.70.116.130 -f is_vpn,vpn.provider
-is_vpn        true
-vpn.provider  mullvad
-
-$ vpndetection 146.70.116.130 -f vpn          # the whole object
-```
-
-It applies to every format. JSON, JSON Lines and YAML keep the answer's nesting, and leave out a field the answer does not carry:
-
-```console
-$ vpndetection bulk 146.70.116.130 1.1.1.1 --jsonl -f ip,is_vpn,vpn.provider
-{"ip":"146.70.116.130","is_vpn":true,"vpn":{"provider":"mullvad"}}
-{"ip":"1.1.1.1","is_vpn":false,"vpn":{}}
-```
-
-### Bulk
-
-`bulk` always prints the machine format, whatever the count, which is what a script wants:
-
-```console
-$ vpndetection bulk 8.8.8.0/24 --csv > answers.csv
-$ vpndetection bulk addresses.txt --jsonl | jq -r 'select(.is_vpn) | .ip'
-```
-
-Bulk runs stream: nothing is held in memory beyond one batch, so a `/8` is a long command rather than an impossible one, and output starts immediately. With no arguments at a terminal it reads addresses you type, one per line, ending at a blank line.
-
-Output formats are `--pretty`, `--json`, `--jsonl`, `--csv` and `--yaml`.
-
-### Crawler verification
-
-`--user-agent` sends a visitor's User-Agent with every address, and on a plan that includes it each answer's `user_agent` names the agent, its kind, and whether this address bears it out: `verified`, `spoofed`, `unverifiable` or `not_bot`. So a request claiming to be Googlebot can be checked against the address it came from:
-
-```console
-$ vpndetection bulk 66.249.66.1 146.70.116.130 -f ip,user_agent --csv \
-    --user-agent 'Googlebot/2.1 (+http://www.google.com/bot.html)'
+$ vpndetection bulk 157.55.39.1 146.70.102.48 --csv -f ip,user_agent \
+    --user-agent 'Mozilla/5.0 (compatible; bingbot/2.0; +http://www.bing.com/bingbot.htm)'
 ip,user_agent.agent,user_agent.kind,user_agent.verdict
-66.249.66.1,Googlebot,bot,verified
-146.70.116.130,Googlebot,bot,spoofed
+157.55.39.1,bingbot,bot,verified
+146.70.102.48,bingbot,bot,spoofed
 ```
 
-One agent goes with every address in a run.
+The second one is a VPN server that borrowed the name. Allow the first and refuse the second. One run sends one user agent, so split your log by crawler first, or [do it in code](https://docs.vpndetection.io/guides/verify-crawlers?utm_source=readme&utm_medium=referral&utm_campaign=cli).
 
-### Exit status
-
-A lookup exits 1 when any address could not be answered, and 0 when every one was. Whatever went wrong - a key the API refused, a spent quota, the API out of reach - that address gets its error in the output, in place of its answer, and every other address is answered as usual. A script that can live with gaps adds `|| true` and finds them in the output:
-
-```console
-$ vpndetection bulk addresses.txt --jsonl > answers.jsonl || true
-$ jq -r 'select(.error) | .ip' answers.jsonl
-```
-
-Once your organization's quota is used, the API refuses lookups until the quota resets, and the command exits 1 with that error. `vpndetection whoami` shows how much of the quota is used and when it resets.
-
-CSV has no column for an error, so with `--csv` a failed address's row holds the address alone, and its error goes to standard error.
-
-### Sessions
-
-Credentials are stored in named sessions, so one machine can hold several organizations' keys and switch between them without logging in again:
-
-```console
-$ vpndetection login --session work
-$ vpndetection login --session acme --base-url https://api.example.com
-$ vpndetection session list
-   NAME     KEY                      API                      LAST USED
-   acme     mk_4***************mnop  https://api.example.com  never
-*  default  mk_1***************abcd  default                  2h ago
-   work     mk_9***************wxyz  default                  never
-
-$ vpndetection session use work
-$ vpndetection --session work 146.70.116.130    # one command, without switching
-```
-
-`--base-url` points a session at another deployment of the API; a session without one talks to `https://api.vpndetection.io`.
-
-A key can also come from `--key` or the `VPNDETECTION_API_KEY` environment variable, in that order of precedence. The config file is written `0600` inside a `0700` directory.
-
-### Plan and usage
-
-```console
-$ vpndetection whoami
-key          mk_1************************abcd
-from         session default
-api          https://api.vpndetection.io
-org          85bb51e4-2eb6-4a31-8e4d-02ba8b98fe61
-
-plan         <your plan>
-fields       <its field tier> tier
-
-used         412,908 of 1,000,000
-             [################                        ] 41.3%
-past it      a lookup is refused, and exits 1, until the quota resets
-resets       2026-10-04T07:00:00Z (in 20d)
-```
-
-With overage turned on in Billing, lookups past the quota are billed as overage, and `overage cap` shows the cap you set, past which a lookup is refused; `overage` says when there is none. Also spelled `entitlement`. Usage counts from the anniversary of your subscription, or of your organization's creation on the free plan, not the calendar month and not the billing period, and it is the same number a lookup is gated on.
-
-### Databases
-
-The same classifications, published as files you host yourself. Tor IP, Relay IP and Relay Provider are Open: every organization holds a standard license to them, free under [CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/), and `db list --json` marks each one `"open": true`. Every other database is licensed by contract. A download needs a key carrying the `db.download` scope.
-
-```console
-$ vpndetection db list
-ID         NAME    LICENSE   STANDING    TERM
-vpn_ip_v1  VPN IP  standard  licensed    renews 2027-01-04
-tor_ip_v1  Tor IP  standard  licensed
-cdn_ip_v1  CDN IP            unlicensed
-
-$ vpndetection db metadata vpn_ip_v1
-$ vpndetection db download vpn_ip_v1
-$ vpndetection db download tor_ip_v1 --format mmdb tor.mmdb
-$ curl -fL "$(vpndetection db url vpn_ip_v1)" -o vpn_ip_v1.csv.gz
-```
-
-Downloads are verified against the published sha256 and land through a `.part` file, so an interrupted transfer never leaves a truncated file that reads as a whole database.
-
-## Auto-Completion
-
-Auto-completion is supported for at least the following shells:
-
-```
-bash
-zsh
-fish
-```
-
-It completes commands, flags, the values flags take, field names, and the session names this machine actually holds.
-
-NOTE: it may work for other shells as well, because the implementation is in Go and is not shell-specific.
-
-### Installation
-
-Installing auto-completions is as simple as running one command, which covers `bash`, `zsh` and `fish`:
+## Take the whole list home
 
 ```bash
-vpndetection completion install
+vpndetection db download tor_ip_v1 --format mmdb tor.mmdb
 ```
 
-Start a new shell afterwards to pick it up.
+That puts the Tor nodes we know of in one file, for a server that shouldn't ask us about each visitor. Without `--format mmdb` you get a gzipped CSV. Tor IP, Relay IP and Relay Provider are open to every organization under [CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/). `vpndetection db list` prints the rest and which of them you're licensed for, and [an evaluation](https://vpndetection.io/contact?purpose=evaluation&subject=Evaluation+license&utm_source=readme&utm_medium=referral&utm_campaign=cli) gets you one to try. The key needs the **Download databases** permission, which the console's first key has.
 
-Installed with Homebrew, and ran this on a version before 2.1.4? After you upgrade, run `vpndetection completion uninstall`, then `vpndetection completion install`, once. Older versions pointed your shell at a file that `brew upgrade` deletes, so pressing Tab prints `No such file or directory`.
+A download that breaks off leaves the old file as it was. A complete one is checked against our SHA-256 only after it's in place, so in a nightly job give it a new name, and move it over the old one when the command succeeds. [Those two lines of cron](https://docs.vpndetection.io/get-started/databases?utm_source=readme&utm_medium=referral&utm_campaign=cli#replace-them-every-night) are written out in our docs. `db metadata` says what's in a file, `db downloads` lists what your organization fetched lately, refusals too, and `db url` prints a link for `curl`.
 
-If you want to customize the installation (for example when the auto-installation does not work as expected), you can request the completion line for each shell instead:
+## Change what it does by default
 
-```bash
-# get bash completion script
-vpndetection completion bash
+| Setting | Default | What it sets |
+| --- | --- | --- |
+| `cache_ttl` | `1h` | how long an answer is kept on disk, for the key that got it |
+| `cache` | `enable` | `--nocache` skips it for one run, `vpndetection cache clear` empties it |
+| `format` | `pretty` | what a single address prints |
+| `concurrency` | `8` | requests under way at a time |
+| `retries` | `2` | for a request that failed on the way |
 
-# get zsh completion script
-vpndetection completion zsh
+Change one with `vpndetection config cache_ttl=24h`, and see them all with `config list`. `NO_COLOR` or `--nocolor` turns the colors off, and every command explains itself with `--help`.
 
-# get fish completion script
-vpndetection completion fish
+`vpndetection completion install` teaches bash, zsh and fish to complete commands, flags and field names, from the next shell you open. If you ran it before 2.1.4 on a Homebrew install, run `completion uninstall` and then `install` once more, or Tab will say `No such file or directory` after an upgrade. To put the lines into your shell's startup file by hand, print them with `completion bash`, `zsh` or `fish`.
+
+We receive the addresses, your key, the tool's version and a user agent if you pass one, never the file they came from. Keys and answers are kept in files that only your account can open.
+
+## An empty cell is not a no
+
+A field your key's plan doesn't answer is left out: blank in CSV, missing in JSON, not printed at all in the readable form unless you add `--show-absent`. It means that nobody checked.
+
+```console
+$ vpndetection 192.42.116.16 23.129.64.131 --csv -f ip,is_tor,is_hosting
+ip,is_tor,is_hosting
+192.42.116.16,true,
+23.129.64.131,true,
 ```
 
-`vpndetection completion uninstall` removes it again.
-
-### Shell not listed?
-
-If your shell is not listed here, you can open an issue.
-
-Note that as long as the `COMP_LINE` environment variable is provided to the binary itself, it will output completion results. So if your shell provides a way to pass `COMP_LINE` on auto-completion attempts to a binary, then have your shell do that with the `vpndetection` binary itself.
-
-## Data
-
-How much you get back per lookup depends on the plan behind your key. See the [plans](https://vpndetection.io/pricing?utm_source=readme&utm_medium=referral&utm_campaign=cli) for what each includes. All examples in this document use a key with everything enabled.
-
-A paid plan that includes it names whose bot uses an address `is_bot` flags: its operator, its user agents, what they do and whether the operator vouches for it. In CSV `is_bot` follows `is_cdn`, and the `bot` columns follow the `cdn` ones.
-
-A lookup sent with `--user-agent` gets `user_agent` on a paid plan that includes it: the agent it names, its kind and whether the address bears it out. Its three columns are empty for a lookup sent without one.
-
-A paid plan that includes it also says whether the address is an ISP proxy, `is_ispproxy`: a proxy server in a datacenter, on address space an internet service provider registers or announces. Its `ispproxy` detail names the proxy network, the first and last day the address was listed, and a confidence of `high`, `medium` or `low`. The readable output lists it beside the other proxies; in CSV its columns are the last, after `user_agent`'s, so no earlier column moves.
-
-A paid plan that includes them also says whether the address is a mobile carrier's or a satellite link's and whether it runs SSH, SMTP, a web server, an open DNS resolver or BitTorrent, each with its detail, plus its city, the company using it and its abuse contact. In CSV these columns come after `cap_reached`, so no earlier column moves, and `web` is one column holding its list as JSON.
-
-**A field your plan does not include is missing from the answer, not `false`.** `is_tor` absent means we did not check; `is_tor: false` means we checked and it is not a Tor node. The readable output prints only what you were served; CSV writes an empty cell for absent and the literal `false` for false. `--show-absent` renders the lot.
-
-Each answer to a key carries `cap_reached`, which is `false`: past your organization's quota a lookup is refused rather than answered with fewer fields, as Exit status describes.
-
-## Caching
-
-Answers are cached on disk, so looking the same address up twice costs one request rather than two.
-
-```bash
-vpndetection cache info
-vpndetection cache clear
-vpndetection --nocache 146.70.116.130
-vpndetection config list
-vpndetection config cache=disable cache_ttl=24h
-```
-
-Entries are partitioned by **credential**, because which fields an answer carries depends on the plan behind the key - one key's answers are never served to another's. An answer to a lookup sent with `--user-agent` is cached for that agent alone, since it carries that agent's verdict. Clearing empties every partition.
-
-## Color Output
-
-### Disabling color output
-
-The CLI respects either the `--nocolor` flag or the [`NO_COLOR`](https://no-color.org/) environment variable to disable color output.
-
-### Color on Windows
-
-To enable color support for the Windows command prompt, run the following to enable [`Console Virtual Terminal Sequences`](https://docs.microsoft.com/en-us/windows/console/console-virtual-terminal-sequences):
-
-```cmd
-REG ADD HKCU\CONSOLE /f /v VirtualTerminalLevel /t REG_DWORD /d 1
-```
-
-You can disable this by running the following:
-
-```cmd
-REG DELETE HKCU\CONSOLE /f /v VirtualTerminalLevel
-```
+Both are Tor nodes, and this free key doesn't say whether they are servers. [Which plan answers what](https://docs.vpndetection.io/get-started/plans-and-fields?utm_source=readme&utm_medium=referral&utm_campaign=cli) is in our docs.
 
 ## Other Libraries
 
