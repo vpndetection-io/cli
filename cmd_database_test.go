@@ -93,6 +93,7 @@ func TestDownloadVerifiesAgainstTheChecksumTakenBeforeIt(t *testing.T) {
 	if err := dbDownload(context.Background(), f, "x_v1", "csvgz", out, false, false); err != nil {
 		t.Fatalf("a good file read as bad: %v", err)
 	}
+	holdsOnly(t, filepath.Dir(out), "x.csv.gz", a)
 }
 
 // A build published between the checksum and the download's start: the download is of it, and the checksum
@@ -109,11 +110,37 @@ func TestDownloadAsksAgainWhenABuildWentLiveBeforeItStarted(t *testing.T) {
 	}
 }
 
+// The file already there is somebody's last good copy, so a refused download must not have replaced it.
 func TestDownloadRefusesAFileNoChecksumDescribes(t *testing.T) {
 	a := []byte("build a")
 	f := &fakeFiles{file: []byte("corrupt"), sums: []string{sum256(a), sum256(a)}}
-	out := filepath.Join(t.TempDir(), "x.csv.gz")
+	dir := t.TempDir()
+	out := filepath.Join(dir, "x.csv.gz")
+	if err := os.WriteFile(out, a, 0o644); err != nil {
+		t.Fatal(err)
+	}
 	if err := dbDownload(context.Background(), f, "x_v1", "csvgz", out, false, false); err == nil {
 		t.Fatal("a file no checksum describes passed")
+	}
+	holdsOnly(t, dir, "x.csv.gz", a)
+
+	// Unverified by request, it goes into place as it came.
+	if err := dbDownload(context.Background(), f, "x_v1", "csvgz", out, false, true); err != nil {
+		t.Fatal(err)
+	}
+	holdsOnly(t, dir, "x.csv.gz", f.file)
+}
+
+func holdsOnly(t *testing.T, dir, name string, want []byte) {
+	t.Helper()
+	entries, err := os.ReadDir(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(entries) != 1 || entries[0].Name() != name {
+		t.Fatalf("the folder holds %v, want %s alone", entries, name)
+	}
+	if got, err := os.ReadFile(filepath.Join(dir, name)); err != nil || string(got) != string(want) {
+		t.Errorf("%s holds %q (%v), want %q", name, got, err, want)
 	}
 }
