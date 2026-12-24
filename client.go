@@ -31,6 +31,9 @@ type Client struct {
 
 // NewClient builds the client the current invocation should use.
 func NewClient() (*Client, error) {
+	if err := gConfig.checkNamedSession(); err != nil {
+		return nil, err
+	}
 	key, _ := gConfig.ResolveKey()
 
 	opts := []vpndetection.Option{

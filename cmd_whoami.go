@@ -55,6 +55,9 @@ func cmdWhoami() error {
 		return err
 	}
 
+	if err := gConfig.checkNamedSession(); err != nil {
+		return err
+	}
 	key, source := gConfig.ResolveKey()
 	api := gConfig.ResolveBaseURL()
 	if api == "" {

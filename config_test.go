@@ -36,15 +36,53 @@ func TestResolveKeyPrecedence(t *testing.T) {
 		t.Errorf("env beats session: got %q from %q", key, src)
 	}
 
+	t.Setenv("VPNDETECTION_SESSION", "work")
+	if key, src := cfg.ResolveKey(); key != "from-env" || src != "VPNDETECTION_API_KEY" {
+		t.Errorf("env key beats a session named in the environment: got %q from %q", key, src)
+	}
+
+	fSession = "work"
+	if key, src := cfg.ResolveKey(); key != "from-session" || src != "session work" {
+		t.Errorf("--session beats env: got %q from %q", key, src)
+	}
+
 	fKey = "from-flag"
 	if key, src := cfg.ResolveKey(); key != "from-flag" || src != "--key" {
-		t.Errorf("flag beats env: got %q from %q", key, src)
+		t.Errorf("--key beats --session and env: got %q from %q", key, src)
 	}
 
 	reset()
 	empty := NewConfig()
 	if key, src := empty.ResolveKey(); key != "" || src != "unauthenticated" {
 		t.Errorf("no credential: got %q from %q", key, src)
+	}
+}
+
+// A mistyped --session would otherwise look up on whatever else is at hand, the
+// environment's key or none, while `login --key` names a session yet to exist.
+func TestASessionNamedButNotStoredIsRefused(t *testing.T) {
+	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
+	t.Setenv("VPNDETECTION_API_KEY", "from-env")
+	saved := gConfig
+	t.Cleanup(func() { gConfig, fKey, fSession = saved, "", "" })
+	gConfig = NewConfig()
+	gConfig.CacheEnabled = false
+	gConfig.Sessions["work"] = &Session{Key: "from-session"}
+
+	for _, c := range []struct {
+		session, key string
+		refused      bool
+	}{
+		{"", "", false}, {"work", "", false}, {"wrok", "", true}, {"new", "from-flag", false},
+	} {
+		fSession, fKey = c.session, c.key
+		client, err := NewClient()
+		if (err != nil) != c.refused {
+			t.Errorf("--session %q --key %q: got error %v, want one: %v", c.session, c.key, err, c.refused)
+		}
+		if client != nil {
+			client.Close()
+		}
 	}
 }
 

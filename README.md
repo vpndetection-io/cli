@@ -159,7 +159,7 @@ vpndetection --session work whoami    # this once
 vpndetection session use work         # from now on
 ```
 
-A key in `VPNDETECTION_API_KEY` wins over any session, even one you name with `--session`. The `from` line of `whoami` says which key you're really using.
+A session you name with `--session` is the one used, even when `VPNDETECTION_API_KEY` is set. Without the flag, that variable wins over your sessions. The `from` line of `whoami` says which key you're really using.
 
 ## Check a crawler's name against its address
 
