@@ -291,9 +291,15 @@ func (c Config) checkNamedSession() error {
 }
 
 // ResolveBaseURL is the API to talk to. An empty string means the SDK default.
+//
+// A session --session names brings its own API ahead of the environment's, as
+// it brings its key: that key is for that API, and no other should be sent it.
 func (c Config) ResolveBaseURL() string {
 	if fBaseURL != "" {
 		return fBaseURL
+	}
+	if s := c.Sessions[fSession]; s != nil && s.BaseURL != "" {
+		return s.BaseURL
 	}
 	if env := os.Getenv("VPNDETECTION_BASE_URL"); env != "" {
 		return env

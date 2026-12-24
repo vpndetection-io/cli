@@ -137,10 +137,18 @@ func TestResolveBaseURL(t *testing.T) {
 	cfg := NewConfig()
 	cfg.Sessions["alt"] = &Session{Key: "k", BaseURL: "https://api.example.com"}
 	cfg.Active = "alt"
-	t.Cleanup(func() { fBaseURL = "" })
+	t.Cleanup(func() { fBaseURL, fSession = "", "" })
 
 	if got := cfg.ResolveBaseURL(); got != "https://api.example.com" {
 		t.Errorf("got %q", got)
+	}
+	t.Setenv("VPNDETECTION_BASE_URL", "https://environment.example")
+	if got := cfg.ResolveBaseURL(); got != "https://environment.example" {
+		t.Errorf("the environment should win over the active session: got %q", got)
+	}
+	fSession = "alt"
+	if got := cfg.ResolveBaseURL(); got != "https://api.example.com" {
+		t.Errorf("a session named by flag should win over the environment: got %q", got)
 	}
 	fBaseURL = "https://elsewhere.example"
 	if got := cfg.ResolveBaseURL(); got != "https://elsewhere.example" {
