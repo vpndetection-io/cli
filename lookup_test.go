@@ -336,6 +336,82 @@ func TestAFreeKeysRefusedBatchIsLookedUpOneByOne(t *testing.T) {
 	}
 }
 
+// A refused list can still hold answers: a private address's, which the SDK gives itself, and the
+// last of 1,001, alone in a request the free plan answers. Neither may leave the rest refused, nor be
+// asked for again.
+func TestAFreeKeysPartlyRefusedListIsAnsweredInFull(t *testing.T) {
+	var mu sync.Mutex
+	gets := map[string]int{}
+	api := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "application/json")
+		if r.Method == http.MethodPost {
+			var in struct {
+				IPs []string `json:"ips"`
+			}
+			if err := json.NewDecoder(r.Body).Decode(&in); err != nil {
+				http.Error(w, `{"error":"unreadable body"}`, http.StatusBadRequest)
+				return
+			}
+			if len(in.IPs) > 1 {
+				w.WriteHeader(http.StatusPaymentRequired)
+				_, _ = fmt.Fprint(w, `{"error":"POST /batch needs a paid plan"}`)
+				return
+			}
+			_ = json.NewEncoder(w).Encode(map[string]any{
+				"results": map[string]any{in.IPs[0]: map[string]any{"ip": in.IPs[0], "is_vpn": false}},
+				"errors":  map[string]any{},
+			})
+			return
+		}
+		ip := strings.TrimPrefix(r.URL.Path, "/")
+		mu.Lock()
+		gets[ip]++
+		mu.Unlock()
+		_ = json.NewEncoder(w).Encode(map[string]any{"ip": ip, "is_vpn": false})
+	}))
+	t.Cleanup(api.Close)
+
+	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
+	t.Setenv("VPNDETECTION_API_KEY", "free-key")
+	t.Setenv("VPNDETECTION_SESSION", "")
+	savedConfig, savedBaseURL, savedNoCache := gConfig, fBaseURL, fNoCache
+	t.Cleanup(func() { gConfig, fBaseURL, fNoCache = savedConfig, savedBaseURL, savedNoCache })
+	gConfig, fBaseURL, fNoCache = NewConfig(), api.URL, true
+
+	long := make([]string, 1001)
+	for i := range long {
+		long[i] = fmt.Sprintf("9.1.%d.%d", i/256, i%256)
+	}
+	for _, c := range []struct {
+		name  string
+		addrs []string
+		gets  int
+	}{
+		{"a private address among two public ones", []string{"9.1.0.1", "10.0.0.7", "9.1.0.2"}, 2},
+		{"one address past a full request", long, 1000},
+	} {
+		clear(gets)
+		out, err := captureStdout(t, func() error {
+			return runLookup(t.Context(), c.addrs, lookupOpts{format: lib.FormatJSONL})
+		})
+		if err != nil {
+			t.Errorf("%s: %v", c.name, err)
+		}
+		lines := 0
+		for scanner := bufio.NewScanner(out); scanner.Scan(); lines++ {
+			if strings.Contains(scanner.Text(), `"error"`) {
+				t.Fatalf("%s: unanswered: %s", c.name, scanner.Text())
+			}
+		}
+		if lines != len(c.addrs) {
+			t.Errorf("%s: wrote %d answer(s), want %d", c.name, lines, len(c.addrs))
+		}
+		if len(gets) != c.gets || gets["10.0.0.7"] != 0 {
+			t.Errorf("%s: looked up %d address(es) one by one, want %d", c.name, len(gets), c.gets)
+		}
+	}
+}
+
 // Past its address's day a lookup without a key is answered 429 with no Retry-After, which the SDK
 // never retries, and every address after it would be refused the same way, so none is sent: each
 // carries the API's message, which names where to get a free key.

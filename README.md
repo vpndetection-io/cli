@@ -130,12 +130,6 @@ Addresses, networks such as `198.51.100.0/24`, ranges such as `198.51.100.7-198.
 
 A long list prints as it goes and doesn't fill your memory. On a paid plan the addresses travel up to 1,000 a request. With a free key each is a request of its own, which is slower and takes the same from your quota. Answers stay on your disk for an hour, so running the same list again costs nothing for the addresses it already has.
 
-With a free key, take private addresses out of the list first. Up to 2.1.4, a single `10.0.0.7` among them can make every public address come back as `POST /batch needs a paid plan`. This drops the ones a log usually has:
-
-```bash
-grep -vE '^(10|127|192\.168|172\.(1[6-9]|2[0-9]|3[01]))\.' addresses.txt | vpndetection bulk --csv -f ip,is_tor,is_vpn
-```
-
 `vpndetection myip` takes no list. It looks up the address you're coming from, so on a VPN you see the VPN's.
 
 ## In a script, watch the exit code
