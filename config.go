@@ -294,6 +294,8 @@ func (c Config) checkNamedSession() error {
 //
 // A session --session names brings its own API ahead of the environment's, as
 // it brings its key: that key is for that API, and no other should be sent it.
+// So too the active session's API is only for its own key, never for one from
+// --key or the environment, which would hand that key to another host.
 func (c Config) ResolveBaseURL() string {
 	if fBaseURL != "" {
 		return fBaseURL
@@ -305,7 +307,9 @@ func (c Config) ResolveBaseURL() string {
 		return env
 	}
 	if s := c.ActiveSession(); s != nil {
-		return s.BaseURL
+		if key, _ := c.ResolveKey(); key == "" || key == s.Key {
+			return s.BaseURL
+		}
 	}
 	return ""
 }

@@ -142,6 +142,11 @@ func TestResolveBaseURL(t *testing.T) {
 	if got := cfg.ResolveBaseURL(); got != "https://api.example.com" {
 		t.Errorf("got %q", got)
 	}
+	t.Setenv("VPNDETECTION_API_KEY", "another")
+	if got := cfg.ResolveBaseURL(); got != "" {
+		t.Errorf("a key from elsewhere should not go to the active session's API: got %q", got)
+	}
+	t.Setenv("VPNDETECTION_API_KEY", "")
 	t.Setenv("VPNDETECTION_BASE_URL", "https://environment.example")
 	if got := cfg.ResolveBaseURL(); got != "https://environment.example" {
 		t.Errorf("the environment should win over the active session: got %q", got)
