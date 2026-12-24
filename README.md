@@ -197,7 +197,7 @@ The new file takes the old one's place only once it's complete and matches our S
 
 Change one with `vpndetection config cache_ttl=24h`, and see them all with `config list`. `NO_COLOR` or `--nocolor` turns the colors off, and every command explains itself with `--help`.
 
-`vpndetection completion install` teaches bash, zsh and fish to complete commands, flags and field names, from the next shell you open. If you ran it before 2.1.4 on a Homebrew install, run `completion uninstall` and then `install` once more, or Tab will say `No such file or directory` after an upgrade. To put the lines into your shell's startup file by hand, print them with `completion bash`, `zsh` or `fish`.
+`vpndetection completion install` teaches bash, zsh and fish to complete commands, flags and field names, from the next shell you open. If you ran it before 2.1.4 on a Homebrew install, run `completion install` once more, or Tab will say `No such file or directory` after an upgrade. To put the lines into your shell's startup file by hand, print them with `completion bash`, `zsh` or `fish`.
 
 We receive the addresses, your key, the tool's version and a user agent if you pass one, never the file they came from. Keys and answers are kept in files that only your account can open.
 
