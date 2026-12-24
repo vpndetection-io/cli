@@ -117,7 +117,7 @@ func TestEveryRequestNamesTheCLIThenTheSDK(t *testing.T) {
 	}); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := startDeviceAuth(t.Context()); err == nil {
+	if _, err := startDeviceAuth(t.Context(), api.URL); err == nil {
 		t.Fatal("the sign-in start succeeded against an origin that refuses it")
 	}
 

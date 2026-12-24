@@ -173,3 +173,38 @@ func TestCheckKeyStoresAKeyThatOnlyDownloads(t *testing.T) {
 		})
 	}
 }
+
+// Signing out sends each session's token to the deployment that issued it, and to no other, whatever
+// key and API this run would look up with.
+func TestLogoutRevokesEachSessionAtItsOwnAPI(t *testing.T) {
+	var mu sync.Mutex
+	revoked := map[string][]string{}
+	server := func(name string) string {
+		s := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			mu.Lock()
+			defer mu.Unlock()
+			revoked[name] = append(revoked[name], r.FormValue("token"))
+		}))
+		t.Cleanup(s.Close)
+		return s.URL
+	}
+	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
+	t.Setenv("VPNDETECTION_API_KEY", "another")
+	t.Setenv("VPNDETECTION_BASE_URL", server("environment"))
+	t.Setenv("VPNDETECTION_SESSION", "")
+	saved, savedRetries := gConfig, fRetries
+	t.Cleanup(func() { gConfig, fRetries = saved, savedRetries })
+	gConfig, fRetries = NewConfig(), 0
+
+	for _, s := range []*Session{
+		{Key: "a", RefreshToken: "token-a", BaseURL: server("a")},
+		{Key: "b", RefreshToken: "token-b", BaseURL: server("b")},
+		{Key: "c", RefreshToken: "token-c"},
+	} {
+		revokeSession(s)
+	}
+	want := map[string][]string{"a": {"token-a"}, "b": {"token-b"}, "environment": {"token-c"}}
+	if !reflect.DeepEqual(revoked, want) {
+		t.Errorf("revoked %v, want %v", revoked, want)
+	}
+}

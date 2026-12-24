@@ -103,5 +103,11 @@ func revokeSession(s *Session) {
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 	defer cancel()
-	_ = revokeToken(ctx, s.RefreshToken)
+	// Only the deployment that issued the token can revoke it, and no other
+	// should be sent it.
+	base := s.BaseURL
+	if base == "" {
+		base = gConfig.sessionBaseURL("")
+	}
+	_ = revokeToken(ctx, base, s.RefreshToken)
 }

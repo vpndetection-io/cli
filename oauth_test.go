@@ -32,14 +32,7 @@ func TestAuthBaseURL(t *testing.T) {
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			saveFlag, saveCfg := fBaseURL, gConfig
-			// ResolveBaseURL reads the flag first, which is the precedence a
-			// `--base-url` on the command line relies on.
-			fBaseURL = tt.base
-			gConfig = Config{Sessions: map[string]*Session{}}
-			defer func() { fBaseURL, gConfig = saveFlag, saveCfg }()
-
-			if got := authBaseURL(); got != tt.want {
+			if got := authBaseURL(tt.base); got != tt.want {
 				t.Errorf("authBaseURL() = %q, want %q", got, tt.want)
 			}
 		})
@@ -51,15 +44,15 @@ func TestAuthBaseURL(t *testing.T) {
 func TestSignInRefusals(t *testing.T) {
 	dev := &vpndetection.DeviceAuthorization{DeviceCode: "mo_dc_x", ExpiresIn: 900, Interval: 1}
 	start := func(ctx context.Context) error {
-		_, err := startDeviceAuth(ctx)
+		_, err := startDeviceAuth(ctx, fBaseURL)
 		return err
 	}
 	poll := func(ctx context.Context) error {
-		_, err := pollForToken(ctx, dev)
+		_, err := pollForToken(ctx, fBaseURL, dev)
 		return err
 	}
 	revoke := func(ctx context.Context) error {
-		return revokeToken(ctx, "mo_rt_x")
+		return revokeToken(ctx, fBaseURL, "mo_rt_x")
 	}
 	tests := []struct {
 		name   string

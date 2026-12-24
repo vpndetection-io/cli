@@ -134,30 +134,38 @@ func TestResolveSessionPrecedence(t *testing.T) {
 // another deployment sit beside a production one without a flag on every
 // command.
 func TestResolveBaseURL(t *testing.T) {
+	const alt, env, flag = "https://api.example.com", "https://environment.example", "https://elsewhere.example"
 	cfg := NewConfig()
-	cfg.Sessions["alt"] = &Session{Key: "k", BaseURL: "https://api.example.com"}
+	cfg.Sessions["alt"] = &Session{Key: "k", BaseURL: alt}
+	cfg.Sessions["bare"] = &Session{Key: "b"}
 	cfg.Active = "alt"
-	t.Cleanup(func() { fBaseURL, fSession = "", "" })
+	t.Setenv("VPNDETECTION_SESSION", "")
+	t.Cleanup(func() { fBaseURL, fSession, fKey = "", "", "" })
 
-	if got := cfg.ResolveBaseURL(); got != "https://api.example.com" {
-		t.Errorf("got %q", got)
-	}
-	t.Setenv("VPNDETECTION_API_KEY", "another")
-	if got := cfg.ResolveBaseURL(); got != "" {
-		t.Errorf("a key from elsewhere should not go to the active session's API: got %q", got)
-	}
-	t.Setenv("VPNDETECTION_API_KEY", "")
-	t.Setenv("VPNDETECTION_BASE_URL", "https://environment.example")
-	if got := cfg.ResolveBaseURL(); got != "https://environment.example" {
-		t.Errorf("the environment should win over the active session: got %q", got)
-	}
-	fSession = "alt"
-	if got := cfg.ResolveBaseURL(); got != "https://api.example.com" {
-		t.Errorf("a session named by flag should win over the environment: got %q", got)
-	}
-	fBaseURL = "https://elsewhere.example"
-	if got := cfg.ResolveBaseURL(); got != "https://elsewhere.example" {
-		t.Errorf("flag should win: got %q", got)
+	for _, c := range []struct {
+		name, flag, env, session, key, envKey string
+		lookup, signIn                        string // signIn is the session alt's own, whatever the key
+	}{
+		{"the active session", "", "", "", "", "", alt, alt},
+		{"its own key, given again", "", "", "", "k", "", alt, alt},
+		{"another key from the environment", "", "", "", "", "other", "", alt},
+		{"another key from --key", "", "", "", "other", "", "", alt},
+		{"the environment's API", "", env, "", "", "", env, env},
+		{"the environment's API and key", "", env, "", "", "other", env, env},
+		{"--session beats the environment", "", env, "alt", "", "other", alt, alt},
+		{"--session with --key, both by name", "", env, "alt", "other", "", alt, alt},
+		{"--session with no API of its own", "", env, "bare", "", "", env, alt},
+		{"--base-url beats all", flag, env, "alt", "", "", flag, flag},
+	} {
+		fBaseURL, fSession, fKey = c.flag, c.session, c.key
+		t.Setenv("VPNDETECTION_BASE_URL", c.env)
+		t.Setenv("VPNDETECTION_API_KEY", c.envKey)
+		if got := cfg.ResolveBaseURL(); got != c.lookup {
+			t.Errorf("%s: a lookup goes to %q, want %q", c.name, got, c.lookup)
+		}
+		if got := cfg.sessionBaseURL("alt"); got != c.signIn {
+			t.Errorf("%s: signing in goes to %q, want %q", c.name, got, c.signIn)
+		}
 	}
 }
 

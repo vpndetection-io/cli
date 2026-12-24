@@ -17,7 +17,13 @@ func browserLogin(sessionName string, noBrowser bool) error {
 	ctx, cancel := context.WithTimeout(context.Background(), 20*time.Minute)
 	defer cancel()
 
-	dev, err := startDeviceAuth(ctx)
+	name := sessionName
+	if name == "" {
+		name = defaultSession
+	}
+	base := gConfig.sessionBaseURL(name)
+
+	dev, err := startDeviceAuth(ctx, base)
 	if err != nil {
 		return fmt.Errorf("could not start sign-in: %w", err)
 	}
@@ -51,7 +57,7 @@ func browserLogin(sessionName string, noBrowser bool) error {
 	fmt.Fprintf(os.Stderr, "and confirm this code:  %s\n\n", dev.UserCode)
 	fmt.Fprintln(os.Stderr, "waiting for you to approve...")
 
-	tok, err := pollForToken(ctx, dev)
+	tok, err := pollForToken(ctx, base, dev)
 	if err != nil {
 		return err
 	}
@@ -68,10 +74,6 @@ func browserLogin(sessionName string, noBrowser bool) error {
 		)
 	}
 
-	name := sessionName
-	if name == "" {
-		name = defaultSession
-	}
 	existing := gConfig.Sessions[name]
 	key := *tok.Apikey
 	session := &Session{Key: key, BaseURL: fBaseURL, Created: time.Now()}

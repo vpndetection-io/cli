@@ -16,9 +16,8 @@ import (
 // at another deployment sends you to that deployment's console instead of to
 // production - the one way this could quietly cost someone a real account they
 // did not want. Anything we do not recognize falls back to production.
-func signupURL() string {
+func signupURL(base string) string {
 	const prod = "https://app.vpndetection.io/auth/signup"
-	base := gConfig.ResolveBaseURL()
 	if base == "" {
 		return prod
 	}
@@ -69,7 +68,11 @@ func cmdSignup() error {
 		return nil
 	}
 
-	url := signupURL()
+	name := fSession
+	if name == "" {
+		name = defaultSession
+	}
+	url := signupURL(gConfig.sessionBaseURL(name))
 	opened := false
 	if !fNoBrowser {
 		// Errors are ignored on purpose: a headless machine has no browser, and
