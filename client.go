@@ -282,8 +282,8 @@ func resolveRetries() int {
 //
 // The SDK's own message is accurate and says nothing about what to DO, which
 // for the two authentication failures is the entire question. A 403 gets no
-// hint: it refuses a valid key for an address its allowed addresses leave out
-// or for plain HTTP, and the API's message names which.
+// hint: it refuses a valid key for an address its allowed addresses leave out,
+// a missing ip.lookup scope or plain HTTP, and the API's message names which.
 func explain(err error) error {
 	var apiErr *vpndetection.Error
 	if !errors.As(err, &apiErr) {
@@ -303,13 +303,22 @@ func explain(err error) error {
 	return err
 }
 
-// explainDatabase is explain for the database calls, whose 403 is the license
-// when its code says so: the organization holds none for that database, or its
-// term has ended. The other, KEY_OVER_HTTP, names its own remedy.
+// explainDatabase is explain for the database calls, whose refusals mean other
+// things. A 401 there is also what a key good for lookups gets without the
+// db.download scope, or from outside its allowed addresses. A 403 is the
+// license when its code says so: the organization holds none for that database,
+// or its term has ended. The other, KEY_OVER_HTTP, names its own remedy.
 func explainDatabase(err error) error {
 	var apiErr *vpndetection.Error
-	if errors.As(err, &apiErr) && apiErr.Kind == vpndetection.KindForbidden &&
-		(apiErr.Message == "NOT_LICENSED" || apiErr.Message == "LICENSE_EXPIRED") {
+	if !errors.As(err, &apiErr) {
+		return err
+	}
+	switch {
+	case apiErr.Kind == vpndetection.KindUnauthorized:
+		return fmt.Errorf("%w\nthe API key was not accepted, or it lacks the Download databases permission "+
+			"(db.download), or its allowed addresses leave this one out; `%s whoami` checks the key, "+
+			"and the console's API keys page shows the other two", err, progBase)
+	case apiErr.Message == "NOT_LICENSED", apiErr.Message == "LICENSE_EXPIRED":
 		return fmt.Errorf("%w\nthis organization's license does not cover that; `%s db list` shows what it holds",
 			err, progBase)
 	}

@@ -57,6 +57,22 @@ func TestExplainDatabaseNamesTheLicenseOnA403(t *testing.T) {
 	}
 }
 
+// A database call's 401 is also what a key good for lookups gets, so its hint
+// names the scope and the allowed addresses too, and a lookup's names neither.
+func TestExplainDatabaseNamesTheScopeOnA401(t *testing.T) {
+	err := &vpndetection.Error{Kind: vpndetection.KindUnauthorized, Message: "UNAUTHORIZED", StatusCode: 401}
+	got := explainDatabase(err).Error()
+	for _, want := range []string{err.Error(), "not accepted", "db.download", "allowed addresses", " whoami`"} {
+		if !strings.Contains(got, want) {
+			t.Errorf("explainDatabase(401) = %q, want it to name %q", got, want)
+		}
+	}
+	want := err.Error() + "\nthe API key was not accepted; check `" + progBase + " whoami`"
+	if got := explain(err).Error(); got != want {
+		t.Errorf("explain(401) = %q, want %q", got, want)
+	}
+}
+
 // A database call over plain HTTP is a 403 too, and naming the license there
 // sent the caller to `db list`, which is refused the same way.
 func TestExplainDatabaseLeavesANonLicense403ToTheAPI(t *testing.T) {
