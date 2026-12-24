@@ -14,7 +14,7 @@ func printHelpDefault() {
        %[1]s <cmd> [<opts>] [<args>]
 
 Description:
-  Look up what an address is: a VPN exit, a hosting or CDN range, a Tor node, a
+  Look up what an address is: a VPN server, a hosting or CDN range, a Tor node, a
   privacy relay, or a residential, datacenter, ISP or mobile proxy.
 
   Addresses, CIDRs, ranges and file paths are all accepted, in any mix, from

@@ -18,7 +18,7 @@
     <tags>vpn proxy tor cdn hosting ip geolocation cli</tags>
     <summary>Official CLI for the VPNDetection API</summary>
     <description>
-Look up what an IP address is - a VPN exit, a hosting or CDN range, a Tor node,
+Look up what an IP address is - a VPN server, a hosting or CDN range, a Tor node,
 a privacy relay, or a residential, datacenter, ISP or mobile proxy - one address
 at a time or in bulk, and download the licensed datasets.
 

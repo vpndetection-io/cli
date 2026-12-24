@@ -110,7 +110,7 @@ License: MIT
 LicenseUrl: https://github.com/vpndetection-io/cli/blob/main/LICENSE
 ShortDescription: Official CLI for the VPNDetection API
 Description: |-
-  Look up what an IP address is - a VPN exit, a hosting or CDN range, a Tor node,
+  Look up what an IP address is - a VPN server, a hosting or CDN range, a Tor node,
   a privacy relay, or a residential, datacenter, ISP or mobile proxy - one address
   at a time or in bulk, and download the licensed datasets.
 
