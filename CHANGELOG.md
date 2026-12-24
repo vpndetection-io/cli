@@ -2,6 +2,18 @@
 
 What each release changed for you, newest first. Each line is a commit's summary, linked to its full description and diff. Releases before 1.3.2 are described by the commits between their tags.
 
+## 2.2.0 - 2026-12-24
+
+### Fixes
+
+- Answer a free key's whole list when part of it was answered already ([`2d8425a`](https://github.com/vpndetection-io/cli/commit/2d8425a055541b8dea45cb1b55c60cb81e8168df))
+- Use the session --session names, even with VPNDETECTION_API_KEY set ([`5c4ce1e`](https://github.com/vpndetection-io/cli/commit/5c4ce1eded6b66928b4bf993457ec9c812638be5))
+- Name the other two reasons a database command refuses a key ([`8dfb0b2`](https://github.com/vpndetection-io/cli/commit/8dfb0b2881c52d1099a972e65e96ad708214de70))
+- Check a database download before it replaces the file already there ([`419fa5c`](https://github.com/vpndetection-io/cli/commit/419fa5c2ca7863dd7c74c19cea651253b260ed72))
+- Repair every shell's completion when completion install runs again ([`eecafcc`](https://github.com/vpndetection-io/cli/commit/eecafcc27ae0238d9a843b1356a9c614bbc3478c))
+- Take sdk-go v6.3.0 ([`5ba6e98`](https://github.com/vpndetection-io/cli/commit/5ba6e9883e8d7f849fa39cd1ce6aa6f6134a19c7))
+- Send a session's key to that session's API, not to VPNDETECTION_BASE_URL ([`7ab77da`](https://github.com/vpndetection-io/cli/commit/7ab77da5460f8b4db8baea0957df9bd923ed4c92))
+
 ## 2.1.4 - 2026-12-23
 
 ### Fixes
