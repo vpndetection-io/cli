@@ -17,6 +17,7 @@ import (
 	"time"
 
 	iputil "github.com/mslmio/libgo-iputil"
+	"github.com/spf13/pflag"
 	vpndetection "github.com/vpndetection-io/sdk-go/v6"
 
 	"github.com/vpndetection-io/cli/v2/lib"
@@ -801,6 +802,105 @@ func TestACappedAnswerSendsTheNextLookup(t *testing.T) {
 	}
 }
 
+// Beside an address, standard input is read at a "-" alone: a CI step and Node's spawn leave it an open
+// pipe nobody writes to, and a shell loop's is the rest of its own list. Private addresses, answered here.
+func TestStandardInputIsReadBesideAnAddressOnlyAtADash(t *testing.T) {
+	for _, c := range []struct {
+		name  string
+		args  []string
+		piped string // written and closed, or left open and silent when empty
+		want  string
+	}{
+		{"open and silent", []string{"10.0.0.9"}, "", "10.0.0.9"},
+		{"a list, no dash", []string{"10.0.0.9"}, "10.0.0.1\n", "10.0.0.9"},
+		{"a list at the dash", []string{"10.0.0.9", "-", "10.0.0.8"}, "10.0.0.1\n10.0.0.2\n",
+			"10.0.0.9 10.0.0.1 10.0.0.2 10.0.0.8"},
+		{"a list alone", nil, "10.0.0.1\n10.0.0.2\n", "10.0.0.1 10.0.0.2"},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			r, w, err := os.Pipe()
+			if err != nil {
+				t.Fatal(err)
+			}
+			t.Cleanup(func() { _, _ = r.Close(), w.Close() })
+			if c.piped != "" {
+				_, _ = w.WriteString(c.piped)
+				_ = w.Close()
+			}
+			// A regression waits on the pipe for good, so end its wait rather than the test run's.
+			late := time.AfterFunc(5*time.Second, func() {
+				t.Error("still waiting for standard input after 5 s")
+				_ = w.Close()
+			})
+			defer late.Stop()
+			if got, _ := lookedUp(t, r, c.args...); got != c.want {
+				t.Errorf("looked up %q, want %q", got, c.want)
+			}
+		})
+	}
+}
+
+// A list is read as people write one: commas, semicolons and quotation marks are no part of an address,
+// and what was no address is named at the end without failing the command.
+func TestAListIsReadLooselyAndSaysWhatItSkipped(t *testing.T) {
+	for _, c := range []struct{ list, want, note string }{
+		{"\"10.0.0.1\",x\n10.0.0.3,10.0.0.9\n", "10.0.0.1 10.0.0.3 10.0.0.9",
+			"skipped 1 entry that is no IP address: \"x\"\n"},
+		{"ip_address;note\n10.0.0.1;AS9009\n", "10.0.0.1",
+			"skipped 3 entries that are no IP address, the first: \"ip_address\"\n"},
+		{"10.0.0.3-10.0.0.5\n", "10.0.0.3 10.0.0.4 10.0.0.5", ""},
+	} {
+		file := filepath.Join(t.TempDir(), "list.csv")
+		if err := os.WriteFile(file, []byte(c.list), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		got, note := lookedUp(t, os.Stdin, file)
+		if got != c.want || note != c.note {
+			t.Errorf("%q: looked up %q and noted %q, want %q and %q", c.list, got, note, c.want, c.note)
+		}
+	}
+	// Typed as an argument, a comma still writes a range.
+	if got, _ := lookedUp(t, os.Stdin, "10.0.0.3,10.0.0.5"); got != "10.0.0.3 10.0.0.4 10.0.0.5" {
+		t.Errorf("a typed range looked up %q", got)
+	}
+}
+
+// lookedUp runs `bulk --csv -f ip` with args and stdin, and returns the addresses it printed and what it
+// wrote to standard error.
+func lookedUp(t *testing.T, stdin *os.File, args ...string) (addrs, note string) {
+	t.Helper()
+	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
+	t.Setenv("VPNDETECTION_API_KEY", "")
+	t.Setenv("VPNDETECTION_SESSION", "")
+	savedArgs, savedFlags, savedStdin := os.Args, pflag.CommandLine, os.Stdin
+	savedConfig, savedNoCache := gConfig, fNoCache
+	t.Cleanup(func() {
+		os.Args, pflag.CommandLine, os.Stdin = savedArgs, savedFlags, savedStdin
+		gConfig, fNoCache = savedConfig, savedNoCache
+	})
+	os.Args = append([]string{"vpndetection", "bulk", "--csv", "--nocache", "-f", "ip"}, args...)
+	pflag.CommandLine = pflag.NewFlagSet("vpndetection", pflag.ContinueOnError)
+	os.Stdin, gConfig = stdin, NewConfig()
+
+	var out *os.File
+	errs, err := captureFile(t, &os.Stderr, func() (err error) {
+		out, err = captureStdout(t, cmdBulk)
+		return err
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	printed, err := io.ReadAll(out)
+	if err != nil {
+		t.Fatal(err)
+	}
+	noted, err := io.ReadAll(errs)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return strings.Join(strings.Fields(string(printed))[1:], " "), string(noted)
+}
+
 // captureStdout runs fn with os.Stdout pointed at a file, and returns that file
 // rewound for reading, with fn's error.
 func captureStdout(t *testing.T, fn func() error) (*os.File, error) {
@@ -844,6 +944,7 @@ func TestCheckArgs(t *testing.T) {
 		{"10.0.0.0/30", ""},
 		{"1.1.1.1-1.1.1.3", ""},
 		{file, ""},
+		{"-", ""},
 		{"adresses.txt", "not an IP, CIDR, range or readable file"},
 		{"not-an-ip", "not an IP, CIDR, range or readable file"},
 		{"AS15169", "is an AS number"},

@@ -42,9 +42,20 @@ single `8.0.0.0/8` argument is 16.7 million addresses. The SDK's own
 in-memory cache is switched OFF for the same reason; the disk cache is the one
 that survives a process anyway.
 
-**A typed argument that parses as nothing is an error; a list's line that does is skipped.**
-`checkArgs` names it, exit 1, before any lookup (1.9.0): `iputil` skips such a token, right for a
-file's header line, but a misspelled file argument then looked up the rest and exited 0.
+**A typed argument that parses as nothing is an error; a list's entry that does is skipped and counted.**
+`checkArgs` names the first, exit 1, before any lookup (1.9.0): skipped, a misspelled file argument
+looked up the rest and exited 0. A list's header is normal, so `noteSkipped` ends with one line on
+standard error and the exit status stays (2.3.0).
+
+**Beside an address or a file, standard input is read only where an argument is `-`** (2.3.0).
+Reading both waited for good on the pipe a CI step or Node's `spawn` leaves open, holding the answer
+cache's lock, and took a shell loop's own list on its first turn. `listInput` sets it for both
+lookup commands, with `LooseLists`: in a list a comma separates two addresses, while typed as an
+argument it still writes a range.
+
+**A session is stored with the API its sign-in used**, whichever of `--base-url`,
+`VPNDETECTION_BASE_URL` and its old address that was (2.3.0). Stored with another, `logout` sent the
+refresh token to a server that never issued it, and the key went there once the variable was unset.
 
 **One address or many is decided by the resolved COUNT**, not by argument shape.
 `10.0.0.1/32` is one and prints the readable block; `10.0.0.0/30` is four and

@@ -24,6 +24,10 @@ import (
 // read, which puts a fixed ceiling on memory whatever was typed.
 const chunkSize = 10_000
 
+// listInput is where a lookup reads addresses from: its arguments, the files
+// they name, and standard input where an argument is "-" or there is none.
+var listInput = iputil.Opts{Stdin: true, DashStdin: true, Files: true, LooseLists: true}
+
 // lookupOpts is what the lookup commands were asked for.
 type lookupOpts struct {
 	// format is the explicit --format, or "" to choose by answer count.
@@ -40,7 +44,7 @@ type lookupOpts struct {
 	input iputil.Opts
 }
 
-// runLookup reads addresses from args and standard input and answers them.
+// runLookup reads the addresses args and standard input give and answers them.
 //
 // One address gets the readable block; more than one gets the machine format.
 // That is decided by how many addresses the input RESOLVES to, not by how many
@@ -62,7 +66,9 @@ func runLookup(ctx context.Context, args []string, opts lookupOpts) error {
 		flushed    bool
 		unanswered bool
 		cappedErr  error
+		skipped    iputil.Skipped
 	)
+	opts.input.Skipped = &skipped
 
 	// Buffered until the shape is known, because the format depends on the
 	// answer count and nothing may be written before that is settled. The wait
@@ -137,11 +143,13 @@ func runLookup(ctx context.Context, args []string, opts lookupOpts) error {
 	}
 
 	if writer == nil {
+		noteSkipped(skipped)
 		return errNoInput
 	}
 	if err := writer.Close(); err != nil {
 		return err
 	}
+	noteSkipped(skipped)
 	if cappedErr != nil {
 		return explain(cappedErr)
 	}
@@ -151,11 +159,28 @@ func runLookup(ctx context.Context, args []string, opts lookupOpts) error {
 	return nil
 }
 
+// noteSkipped says on standard error what a file or a pipe held that was not
+// looked up. A list's header is normal, so it is no failure, and the first entry
+// is what tells a header from a list this read wrongly.
+func noteSkipped(skipped iputil.Skipped) {
+	switch skipped.Count {
+	case 0:
+	case 1:
+		fmt.Fprintf(os.Stderr, "skipped 1 entry that is no IP address: %.60q\n", skipped.First)
+	default:
+		fmt.Fprintf(os.Stderr, "skipped %d entries that are no IP address, the first: %.60q\n",
+			skipped.Count, skipped.First)
+	}
+}
+
 // checkArgs refuses an argument that is no address, range or CIDR and names no readable file.
 // iputil skips such a token, which is right for a list file's header line but not for something
 // typed: `vpnd 1.1.1.1 adresses.txt` would answer for one address and exit 0 over the misspelled file.
 func checkArgs(args []string) error {
 	for _, arg := range args {
+		if arg == "-" {
+			continue
+		}
 		in := iputil.Classify(arg)
 		if in.Kind == iputil.KindASN {
 			return fmt.Errorf("%q is an AS number; look up an IP, CIDR or range", arg)
@@ -229,7 +254,7 @@ func formatFlags() func() (lookupOpts, error) {
 		opts := lookupOpts{
 			fields:     fFields,
 			showAbsent: fShowAbsent,
-			input:      iputil.ListOpts,
+			input:      listInput,
 		}
 		// The shorthands are conveniences for --format, and giving two of them
 		// is a contradiction rather than a precedence question.

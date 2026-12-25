@@ -124,9 +124,15 @@ One address, as in `vpndetection 146.70.102.48`, prints the readable form, and t
 
 ## Give it a list
 
-Addresses, networks such as `198.51.100.0/24`, ranges such as `198.51.100.7-198.51.100.20`, names of files and standard input can all go into one command. Every address in a network is a lookup, so a `/16` takes 65,536 from your quota. Private and reserved ones are answered on your machine and take none. (A log full of them has recorded [your own proxy](https://docs.vpndetection.io/get-started/visitor-address?utm_source=readme&utm_medium=referral&utm_campaign=cli) in place of the visitors.)
+Addresses, networks such as `198.51.100.0/24`, ranges such as `198.51.100.7-198.51.100.20` and names of files can all go into one command. A pipe is read when you name nothing else, or where you put a `-`, so `cat more.txt | vpndetection guesses.txt -` takes both lists. Every address in a network is a lookup, so a `/16` takes 65,536 from your quota. Private and reserved ones are answered on your machine and take none. (A log full of them has recorded [your own proxy](https://docs.vpndetection.io/get-started/visitor-address?utm_source=readme&utm_medium=referral&utm_campaign=cli) in place of the visitors.)
 
-**In a file or a pipe, put one address on each line.** Two of them joined by a comma, the way `X-Forwarded-For` ends up in some logs, count as a range from the one to the other, and that can be millions of lookups. Whatever isn't an address is skipped without a word, which is right for a header and wrong for an address in quotation marks or with a comma after it. Something you type yourself is checked, so a misspelled file name stops the command.
+**A file or a pipe can be as untidy as a spreadsheet's export.** Commas and semicolons separate addresses there as spaces do, and quotation marks are dropped, so the two that `X-Forwarded-For` left joined by a comma in your log are two lookups. A range in a list needs its hyphen, since `first,last` is two addresses as well. Whatever isn't an address is skipped, and the last line on standard error says how much of that there was and shows the first of it:
+
+```text
+skipped 3 entries that are no IP address, the first: "ip_address"
+```
+
+That one is a header, which is fine. An address with a typo in it is a visitor you never checked, though the exit code stays the same for both. Something you type yourself has to be an address or a file, so a misspelled file name stops the command.
 
 A long list prints as it goes and doesn't fill your memory. On a paid plan the addresses travel up to 1,000 a request. With a free key each is a request of its own, which is slower and takes the same from your quota. Answers stay on your disk for an hour, so running the same list again costs nothing for the addresses it already has.
 
@@ -137,11 +143,11 @@ A long list prints as it goes and doesn't fill your memory. On a paid plan the a
 The command exits with 0 when every address got an answer and with 1 when one of them didn't, whatever the reason. The others are still in the output, and the one that failed has its error there:
 
 ```bash
-vpndetection bulk addresses.txt --jsonl > answers.jsonl < /dev/null || true
+vpndetection bulk addresses.txt --jsonl > answers.jsonl || true
 jq -r 'select(.error) | .ip' answers.jsonl > again.txt
 ```
 
-`< /dev/null` is for jobs where standard input stays open, since `bulk` reads it as well and would wait. CSV has no room for an error, so there the address stands in a row of empty cells and the reason goes to standard error. An address with no answer hasn't been cleared, so give it whatever [this moment calls for without one](https://docs.vpndetection.io/get-started/production?utm_source=readme&utm_medium=referral&utm_campaign=cli).
+CSV has no room for an error, so there the address stands in a row of empty cells and the reason goes to standard error. An address with no answer hasn't been cleared, so give it whatever [this moment calls for without one](https://docs.vpndetection.io/get-started/production?utm_source=readme&utm_medium=referral&utm_campaign=cli).
 
 When your organization's quota is used, the rest of the list comes back as `quota_exceeded`. `vpndetection whoami` shows how much of it is used and when it resets.
 
@@ -183,7 +189,7 @@ vpndetection db download tor_ip_v1 --format mmdb tor.mmdb
 
 That puts the Tor nodes we know of in one file, for a server that shouldn't ask us about each visitor. Without `--format mmdb` you get a gzipped CSV. Tor IP, Relay IP and Relay Provider are open to every organization under [CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/). `vpndetection db list` prints the rest and which of them you're licensed for, and [an evaluation](https://vpndetection.io/contact?purpose=evaluation&subject=Evaluation+license&utm_source=readme&utm_medium=referral&utm_campaign=cli) gets you one to try. The key needs the **Download databases** permission, which the console's first key has.
 
-The new file takes the old one's place only once it's complete and matches our SHA-256, so a night that goes wrong leaves you with yesterday's. (When the checksum itself can't be fetched, the command warns you and puts the file in place unchecked.) [The two lines of cron](https://docs.vpndetection.io/get-started/databases?utm_source=readme&utm_medium=referral&utm_campaign=cli#replace-them-every-night) for that are written out in our docs. `db metadata` says what's in a file, `db downloads` lists what your organization fetched lately, refusals too, and `db url` prints a link for `curl`.
+The new file takes the old one's place only once it's complete and matches our SHA-256, so a night that goes wrong leaves you with yesterday's. (When the checksum itself can't be fetched, the command warns you and puts the file in place unchecked. When the file doesn't match and we can't be asked again, it waits beside the old one as `tor.mmdb.unchecked`.) [The two lines of cron](https://docs.vpndetection.io/get-started/databases?utm_source=readme&utm_medium=referral&utm_campaign=cli#replace-them-every-night) for that are written out in our docs. `db metadata` says what's in a file, `db downloads` lists what your organization fetched lately, refusals too, and `db url` prints a link for `curl`.
 
 ## Change what it does by default
 
