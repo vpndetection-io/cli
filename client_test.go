@@ -57,15 +57,28 @@ func TestExplainDatabaseNamesTheLicenseOnA403(t *testing.T) {
 	}
 }
 
+// A good key from an address its list leaves out is a 403 of its own, no license
+// and no wrong key.
+func TestExplainDatabaseNamesTheAllowedAddressesOnA403(t *testing.T) {
+	err := &vpndetection.Error{Kind: vpndetection.KindForbidden, Message: "IP_NOT_ALLOWED", StatusCode: 403}
+	want := err.Error() + "\nthe key is fine; its allowed addresses, or its organization's, leave this one out"
+	if got := explainDatabase(err).Error(); got != want {
+		t.Errorf("explainDatabase(IP_NOT_ALLOWED) = %q, want %q", got, want)
+	}
+}
+
 // A database call's 401 is also what a key good for lookups gets, so its hint
-// names the scope and the allowed addresses too, and a lookup's names neither.
+// names the scope too, and a lookup's does not.
 func TestExplainDatabaseNamesTheScopeOnA401(t *testing.T) {
 	err := &vpndetection.Error{Kind: vpndetection.KindUnauthorized, Message: "UNAUTHORIZED", StatusCode: 401}
 	got := explainDatabase(err).Error()
-	for _, want := range []string{err.Error(), "not accepted", "db.download", "allowed addresses", " whoami`"} {
+	for _, want := range []string{err.Error(), "not accepted", "db.download", " whoami`"} {
 		if !strings.Contains(got, want) {
 			t.Errorf("explainDatabase(401) = %q, want it to name %q", got, want)
 		}
+	}
+	if strings.Contains(got, "allowed addresses") {
+		t.Errorf("explainDatabase(401) = %q, which blames the allowed addresses, a 403 IP_NOT_ALLOWED", got)
 	}
 	want := err.Error() + "\nthe API key was not accepted; check `" + progBase + " whoami`"
 	if got := explain(err).Error(); got != want {

@@ -305,9 +305,10 @@ func explain(err error) error {
 
 // explainDatabase is explain for the database calls, whose refusals mean other
 // things. A 401 there is also what a key good for lookups gets without the
-// db.download scope, or from outside its allowed addresses. A 403 is the
-// license when its code says so: the organization holds none for that database,
-// or its term has ended. The other, KEY_OVER_HTTP, names its own remedy.
+// db.download scope. A 403 is a license the organization does not hold or whose
+// term has ended, an address the key's allowed addresses leave out, or a key
+// sent over plain HTTP, and only its code tells them apart. The last,
+// KEY_OVER_HTTP, names its own remedy.
 func explainDatabase(err error) error {
 	var apiErr *vpndetection.Error
 	if !errors.As(err, &apiErr) {
@@ -316,8 +317,11 @@ func explainDatabase(err error) error {
 	switch {
 	case apiErr.Kind == vpndetection.KindUnauthorized:
 		return fmt.Errorf("%w\nthe API key was not accepted, or it lacks the Download databases permission "+
-			"(db.download), or its allowed addresses leave this one out; `%s whoami` checks the key, "+
-			"and the console's API keys page shows the other two", err, progBase)
+			"(db.download); `%s whoami` checks the key, and the console's API keys page shows the permission",
+			err, progBase)
+	case apiErr.Message == "IP_NOT_ALLOWED":
+		return fmt.Errorf("%w\nthe key is fine; its allowed addresses, or its organization's, leave this one out",
+			err)
 	case apiErr.Message == "NOT_LICENSED", apiErr.Message == "LICENSE_EXPIRED":
 		return fmt.Errorf("%w\nthis organization's license does not cover that; `%s db list` shows what it holds",
 			err, progBase)
