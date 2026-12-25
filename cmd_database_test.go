@@ -4,9 +4,11 @@ import (
 	"context"
 	"crypto/sha256"
 	"encoding/hex"
+	"errors"
 	"io"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 	"time"
 
@@ -48,11 +50,13 @@ func TestLicenseTerm(t *testing.T) {
 }
 
 // A database API whose live build moves on cue: Checksums answers sums[0] until published, then sums[1], and
-// DownloadFile writes file, then runs onDownload, as a build published during the transfer would.
+// DownloadFile writes file, then runs onDownload, as a build published during the transfer would. Once refused
+// is set, Checksums fails with it.
 type fakeFiles struct {
 	file       []byte
 	sums       []string
 	published  bool
+	refused    error
 	onDownload func(f *fakeFiles)
 }
 
@@ -71,6 +75,9 @@ func (f *fakeFiles) DownloadFile(_ context.Context, _ string, _ vpndetection.For
 }
 
 func (f *fakeFiles) Checksums(context.Context, string, vpndetection.Format) (*vpndetection.Checksums, error) {
+	if f.refused != nil {
+		return nil, f.refused
+	}
 	if f.published {
 		return &vpndetection.Checksums{SHA256: f.sums[1]}, nil
 	}
@@ -129,6 +136,34 @@ func TestDownloadRefusesAFileNoChecksumDescribes(t *testing.T) {
 		t.Fatal(err)
 	}
 	holdsOnly(t, dir, "x.csv.gz", f.file)
+}
+
+// A digest that differs is not yet a bad file: a newer build's does too, and only the checksum asked once
+// more tells them apart. When that call fails the download is kept, and the old file is left alone.
+func TestDownloadIsKeptWhenAskingAgainFails(t *testing.T) {
+	a, b := []byte("build a"), []byte("build b")
+	f := &fakeFiles{
+		file: b, sums: []string{sum256(a)},
+		onDownload: func(f *fakeFiles) { f.refused = errors.New("connection reset") },
+	}
+	out := filepath.Join(t.TempDir(), "x.csv.gz")
+	if err := os.WriteFile(out, a, 0o644); err != nil {
+		t.Fatal(err)
+	}
+	err := dbDownload(context.Background(), f, "x_v1", "csvgz", out, false, false)
+	if err == nil {
+		t.Fatal("a download nothing vouches for passed")
+	}
+	for _, want := range []string{"connection reset", out + ".unchecked"} {
+		if !strings.Contains(err.Error(), want) {
+			t.Errorf("error was %q, want it to name %q", err, want)
+		}
+	}
+	for path, want := range map[string][]byte{out: a, out + ".unchecked": b} {
+		if got, err := os.ReadFile(path); err != nil || string(got) != string(want) {
+			t.Errorf("%s holds %q (%v), want %q", path, got, err, want)
+		}
+	}
 }
 
 func holdsOnly(t *testing.T, dir, name string, want []byte) {

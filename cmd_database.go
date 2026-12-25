@@ -336,9 +336,6 @@ func dbDownloadVerified(
 	if err != nil {
 		return explainDatabase(err)
 	}
-	// Once renamed there is nothing left here to remove.
-	defer os.Remove(unchecked)
-
 	got, err := sha256File(unchecked)
 	if err != nil {
 		return err
@@ -346,14 +343,23 @@ func dbDownloadVerified(
 	if got != want {
 		// A build published between the checksum and the download's start: the checksum now names it.
 		again, err := db.Checksums(ctx, id, f)
-		if err != nil || again.SHA256 != got {
+		if err != nil {
+			// Not known to be bad, so not thrown away: it can be a multi-gigabyte file.
+			return fmt.Errorf(
+				"the download does not match the checksum taken before it, and asking for the checksum again failed: "+
+					"%w\nit is kept unchecked at %s, and nothing was written to %s",
+				explainDatabase(err), unchecked, out)
+		}
+		if again.SHA256 != got {
+			_ = os.Remove(unchecked)
 			return fmt.Errorf(
 				"checksum mismatch: got %s, expected %s\nthe download was deleted, and nothing was written to %s",
 				got, want, out)
 		}
 	}
 	if err := os.Rename(unchecked, out); err != nil {
-		return err
+		return fmt.Errorf("the download is verified, but could not be moved into place: %w\nit is at %s",
+			err, unchecked)
 	}
 	fmt.Fprintf(os.Stderr, "%s written\n", humanBytes(n))
 	fmt.Fprintln(os.Stderr, "sha256 verified")
