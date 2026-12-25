@@ -2,6 +2,27 @@
 
 What each release changed for you, newest first. Each line is a commit's summary, linked to its full description and diff. Releases before 1.3.2 are described by the commits between their tags.
 
+## 2.3.0 - 2026-12-25
+
+### Breaking changes
+
+- With an address or a file given, read a pipe only at a `-`: `cat ips.txt | vpndetection 1.1.1.1` now answers 1.1.1.1 alone and says nothing about the rest, and `cat ips.txt | vpndetection 1.1.1.1 -` answers all of them. With no address or file given, a pipe is read as before ([`e3088fc`](https://github.com/vpndetection-io/cli/commit/e3088fc0defc84c4b39f8cbcbc3459336b8e25af))
+- In a file or a pipe, read `first,last` as two addresses, not as the range between them, which `first-last` still is ([`e3088fc`](https://github.com/vpndetection-io/cli/commit/e3088fc0defc84c4b39f8cbcbc3459336b8e25af))
+- Keep a key from --key or VPNDETECTION_API_KEY off the active session's API: a script that stores a session only for its address and passes another key now names that session with --session, or sets VPNDETECTION_BASE_URL ([`ac5b973`](https://github.com/vpndetection-io/cli/commit/ac5b973c206c49419a4ec3b339c5b06d11bf23d0))
+
+### Features
+
+- In a file or a pipe, separate addresses at commas and semicolons, drop quotation marks, and say on standard error how much was skipped ([`e3088fc`](https://github.com/vpndetection-io/cli/commit/e3088fc0defc84c4b39f8cbcbc3459336b8e25af))
+
+### Fixes
+
+- Sign in and out at the API of the session being changed ([`6cfddec`](https://github.com/vpndetection-io/cli/commit/6cfddec4eec2b43c5c9402725594ce3d5b8f3ec7))
+- Store a sign-in with the API it was made at ([`9a93e1c`](https://github.com/vpndetection-io/cli/commit/9a93e1c09840d028091d6d53b899547710dd4252))
+- End a sign-in on the server when another replaces it or it is removed ([`0a487a2`](https://github.com/vpndetection-io/cli/commit/0a487a2c69629167bd4bcf5ced94bc9c2e94c7e2))
+- Say when a database key is used from an address it does not allow ([`0355029`](https://github.com/vpndetection-io/cli/commit/035502990b010daf0d335a819e7a6f8ac995992c))
+- Keep a download when its checksum can't be asked for again ([`3d7cfd9`](https://github.com/vpndetection-io/cli/commit/3d7cfd92dc9a10a1cec2bed9c833875dff9b5257))
+- Take sdk-go v6.4.0: refuse a lookup answer that holds a null ([`5c69048`](https://github.com/vpndetection-io/cli/commit/5c69048051a840e3afb590d42dffc9b501bdcc89))
+
 ## 2.2.0 - 2026-12-24
 
 ### Fixes
