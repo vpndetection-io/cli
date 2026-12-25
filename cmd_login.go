@@ -118,7 +118,7 @@ func cmdLogin() error {
 	// Re-logging in keeps the session's own base URL unless a new one was given,
 	// so `login --session work` does not silently move it to production.
 	base := gConfig.sessionBaseURL(name)
-	session := &Session{Key: key, BaseURL: base, Created: time.Now()}
+	session := &Session{Key: key, BaseURL: authBaseURL(base), Created: time.Now()}
 	if existing != nil {
 		session.Created = existing.Created
 	}
@@ -134,6 +134,7 @@ func cmdLogin() error {
 	if err := SaveConfig(gConfig); err != nil {
 		return err
 	}
+	revokeSession(existing)
 
 	verb := "stored"
 	if existing != nil {

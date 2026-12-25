@@ -54,8 +54,10 @@ type Session struct {
 	// keyring this would have to carry per platform.
 	Key string `json:"key"`
 
-	// BaseURL overrides the API this session talks to, which is what lets a
-	// session on another deployment sit beside a production one.
+	// BaseURL is the API this session's key was stored for, which is what lets
+	// a session on another deployment sit beside a production one. Empty only
+	// for one stored before 2.3.0, which did not always say: the default API's,
+	// or VPNDETECTION_BASE_URL's.
 	BaseURL string `json:"base_url,omitempty"`
 
 	Created  time.Time `json:"created"`

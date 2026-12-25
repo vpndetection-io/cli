@@ -7,6 +7,8 @@ import (
 	"strings"
 	"text/tabwriter"
 	"time"
+
+	vpndetection "github.com/vpndetection-io/sdk-go/v6"
 )
 
 func printHelpSession() {
@@ -89,7 +91,7 @@ func sessionList() error {
 			marker = "*"
 		}
 		api := s.BaseURL
-		if api == "" {
+		if api == "" || api == vpndetection.DefaultBaseURL {
 			api = "default"
 		}
 		fmt.Fprintf(w, "%s\t%s\t%s\t%s\t%s\n", marker, name, maskKey(s.Key), api, since(s.LastUsed))
@@ -119,8 +121,8 @@ func sessionShow(name string) error {
 		return fmt.Errorf("no session named %q", name)
 	}
 	api := s.BaseURL
-	if api == "" {
-		api = "default (https://api.vpndetection.io)"
+	if api == "" || api == vpndetection.DefaultBaseURL {
+		api = "default (" + vpndetection.DefaultBaseURL + ")"
 	}
 	fmt.Printf("name        %s\n", name)
 	fmt.Printf("key         %s\n", maskKey(s.Key))
@@ -155,7 +157,8 @@ func sessionRename(oldName, newName string) error {
 }
 
 func sessionRemove(name string) error {
-	if gConfig.Sessions[name] == nil {
+	removed := gConfig.Sessions[name]
+	if removed == nil {
 		return fmt.Errorf("no session named %q", name)
 	}
 	delete(gConfig.Sessions, name)
@@ -168,6 +171,7 @@ func sessionRemove(name string) error {
 	if err := SaveConfig(gConfig); err != nil {
 		return err
 	}
+	revokeSession(removed)
 	fmt.Printf("removed session %q\n", name)
 	if gConfig.Active != "" {
 		fmt.Printf("session %q is now active\n", gConfig.Active)

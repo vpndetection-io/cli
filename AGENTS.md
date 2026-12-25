@@ -54,8 +54,12 @@ lookup commands, with `LooseLists`: in a list a comma separates two addresses, w
 argument it still writes a range.
 
 **A session is stored with the API its sign-in used**, whichever of `--base-url`,
-`VPNDETECTION_BASE_URL` and its old address that was (2.3.0). Stored with another, `logout` sent the
-refresh token to a server that never issued it, and the key went there once the variable was unset.
+`VPNDETECTION_BASE_URL`, its old address and the default that was (2.3.0). Stored with another,
+`logout` sent the refresh token to a server that never issued it, and the key went there once the
+variable was unset. The default is written out too: an empty `base_url` is an older version's, and
+takes the variable's. A sign-in a new one replaces, or `session rm` removes, is revoked as `logout`
+does it, since its token is dropped with it; each sign-in is a grant of its own on the server, so
+the new one stands.
 
 **One address or many is decided by the resolved COUNT**, not by argument shape.
 `10.0.0.1/32` is one and prints the readable block; `10.0.0.0/30` is four and
