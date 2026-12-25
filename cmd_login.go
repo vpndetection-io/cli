@@ -115,20 +115,17 @@ func cmdLogin() error {
 	}
 
 	existing := gConfig.Sessions[name]
-	session := &Session{Key: key, BaseURL: fBaseURL, Created: time.Now()}
+	// Re-logging in keeps the session's own base URL unless a new one was given,
+	// so `login --session work` does not silently move it to production.
+	base := gConfig.sessionBaseURL(name)
+	session := &Session{Key: key, BaseURL: base, Created: time.Now()}
 	if existing != nil {
-		// Re-logging in keeps the session's own base URL unless a new one was
-		// given, so `login --session work` does not silently move it to
-		// production.
 		session.Created = existing.Created
-		if fBaseURL == "" {
-			session.BaseURL = existing.BaseURL
-		}
 	}
 
 	if !fNoCheck {
-		// At the API later commands will use it at.
-		if err := checkKey(key, gConfig.sessionBaseURL(name)); err != nil {
+		// At the API it is stored with, where later commands will use it.
+		if err := checkKey(key, base); err != nil {
 			return err
 		}
 	}

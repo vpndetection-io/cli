@@ -12,6 +12,8 @@ import (
 	"sync"
 	"sync/atomic"
 	"testing"
+
+	"github.com/spf13/pflag"
 )
 
 // /dev/null is a character device, but not a terminal: a prompt must refuse it
@@ -86,6 +88,7 @@ func TestCheckKeyStoresAKeyThatOnlyDownloads(t *testing.T) {
 		overHTTP = "API key sent over plain HTTP; use https://"
 		catalog  = `{"databases":[]}`
 		refused  = `{"rc":"UNAUTHORIZED"}`
+		leftOut  = `{"rc":"IP_NOT_ALLOWED"}`
 	)
 	cases := []struct {
 		name         string
@@ -99,7 +102,7 @@ func TestCheckKeyStoresAKeyThatOnlyDownloads(t *testing.T) {
 	}{
 		{"db.download without ip.lookup", true, 403, scope, 200, catalog, true, true},
 		{"neither scope", true, 403, scope, 401, refused, false, true},
-		{"address not allowed", true, 403, address, 401, refused, false, true},
+		{"address not allowed", true, 403, address, 403, leftOut, false, true},
 		{"invalid key", true, 401, invalid, 200, catalog, false, false},
 		{"plain HTTP", false, 403, overHTTP, 200, catalog, false, false},
 	}
@@ -171,6 +174,49 @@ func TestCheckKeyStoresAKeyThatOnlyDownloads(t *testing.T) {
 				t.Errorf("warned %q, want it to say the key cannot look up, and the API's reason", got)
 			}
 		})
+	}
+}
+
+// A key and a token are stored with the API they came from: logout revokes the token there, and later
+// commands send the key there once the environment no longer names it.
+func TestASignInIsStoredWithTheAPIItUsed(t *testing.T) {
+	const own = "https://own.example.com"
+	api := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "application/json")
+		if r.URL.Path == "/oauth/device_authorization" {
+			_, _ = io.WriteString(w, `{"device_code":"d","user_code":"U","expires_in":900,"interval":1,`+
+				`"verification_uri":"https://example.com/device"}`)
+			return
+		}
+		_, _ = io.WriteString(w, `{"access_token":"a","token_type":"Bearer","expires_in":900,`+
+			`"scope":"account.read","refresh_token":"r","mslm:apikey":"handed-over"}`)
+	}))
+	t.Cleanup(api.Close)
+	savedArgs, savedFlags, savedConfig, savedKey := os.Args, pflag.CommandLine, gConfig, fKey
+	t.Cleanup(func() { os.Args, pflag.CommandLine, gConfig, fKey = savedArgs, savedFlags, savedConfig, savedKey })
+	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
+	t.Setenv("VPNDETECTION_API_KEY", "")
+	t.Setenv("VPNDETECTION_SESSION", "")
+
+	for _, c := range []struct {
+		args      []string
+		env, want string
+	}{
+		{[]string{"login", "--no-browser"}, api.URL, api.URL},
+		{[]string{"login", "another-key", "--no-check"}, api.URL, api.URL},
+		{[]string{"login", "another-key", "--no-check"}, "", own},
+	} {
+		t.Setenv("VPNDETECTION_BASE_URL", c.env)
+		gConfig = NewConfig()
+		gConfig.Sessions[defaultSession] = &Session{Key: "old", BaseURL: own}
+		os.Args = append([]string{"vpndetection"}, c.args...)
+		pflag.CommandLine = pflag.NewFlagSet("vpndetection", pflag.ContinueOnError)
+		if _, err := captureStdout(t, cmdLogin); err != nil {
+			t.Fatalf("%v: %v", c.args, err)
+		}
+		if got := gConfig.Sessions[defaultSession]; got.BaseURL != c.want || got.Key == "old" {
+			t.Errorf("%v with VPNDETECTION_BASE_URL=%q stored %+v, want the new key at %s", c.args, c.env, got, c.want)
+		}
 	}
 }
 
