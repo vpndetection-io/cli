@@ -11,6 +11,7 @@ What each release changed for you, newest first. Each line is a commit's summary
 - Warn when --key is used with a --session that isn't stored, since the key then goes to the default API ([`34a71e8`](https://github.com/vpndetection-io/cli/commit/34a71e8b19347e55faf2bac0a16688e444320b6f))
 - After a `-`, read a list file named like a command as a file ([`dbe554a`](https://github.com/vpndetection-io/cli/commit/dbe554a9bc25bc8eb8c705161f6f47470deee2dd))
 - Keep a download when no checksum is published for it any more ([`864d7c1`](https://github.com/vpndetection-io/cli/commit/864d7c1ce699d76908fee0f7472eea37e7dfd2cf))
+- Keep two downloads to the same file apart, and take the unfinished file away on Ctrl-C ([`b2a5851`](https://github.com/vpndetection-io/cli/commit/b2a58515e9f0f642736776bedbd133897b15a1b5))
 
 ## 2.3.0 - 2026-12-25
 
