@@ -58,6 +58,7 @@ func TestDetectCommand(t *testing.T) {
 		// An address cannot be followed by a command; everything after it is
 		// more input.
 		{[]string{"vpndetection", "1.1.1.1", "db"}, ""},
+		{[]string{"vpndetection", "-", "database"}, ""},
 
 		// Aliases.
 		{[]string{"vpndetection", "entitlement"}, "entitlement"},

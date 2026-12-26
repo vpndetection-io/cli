@@ -111,7 +111,8 @@ var valueFlags = map[string]bool{
 func commandArg() int {
 	for i := 1; i < len(os.Args); i++ {
 		arg := os.Args[i]
-		if strings.HasPrefix(arg, "-") {
+		// A bare "-" is standard input, something to look up.
+		if strings.HasPrefix(arg, "-") && arg != "-" {
 			// --flag=value carries its value, so nothing after it is consumed.
 			if valueFlags[arg] && !strings.Contains(arg, "=") {
 				i++
