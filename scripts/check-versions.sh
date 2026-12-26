@@ -108,6 +108,14 @@ function check_changelog() {
         echo "  FAIL CHANGELOG.md: ${want} has an empty '${heading}'; drop the heading" >&2
         rc=1
     fi
+    # A line about tests or docs alone belongs only in a release that holds nothing but such lines.
+    local aside='^- (Test corpus|Tests:|README( and [a-z ]+)?:|Docs:|Doc comments:|Docblocks?:)'
+    if grep -qvE "$aside" <(grep '^- ' <<< "$section") ; then
+        while IFS= read -r line ; do
+            echo "  FAIL CHANGELOG.md: ${want} lists tests or docs beside other changes; drop: ${line}" >&2
+            rc=1
+        done < <(grep -E "$aside" <<< "$section")
+    fi
     return "$rc"
 }
 
