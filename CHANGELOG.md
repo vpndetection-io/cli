@@ -2,6 +2,16 @@
 
 What each release changed for you, newest first. Each line is a commit's summary, linked to its full description and diff. Releases before 1.3.2 are described by the commits between their tags.
 
+## 2.3.1 - 2026-12-26
+
+### Fixes
+
+- Send an old sign-in's token to no --base-url: a new `login --base-url` over it now ends it where it was made ([`9d0ec25`](https://github.com/vpndetection-io/cli/commit/9d0ec25abcdc31621682ca8ab6d5aa086dd33d7b))
+- Check a new key at the API it is stored for, not at another session's that holds the same key ([`34a71e8`](https://github.com/vpndetection-io/cli/commit/34a71e8b19347e55faf2bac0a16688e444320b6f))
+- Warn when --key is used with a --session that isn't stored, since the key then goes to the default API ([`34a71e8`](https://github.com/vpndetection-io/cli/commit/34a71e8b19347e55faf2bac0a16688e444320b6f))
+- After a `-`, read a list file named like a command as a file ([`dbe554a`](https://github.com/vpndetection-io/cli/commit/dbe554a9bc25bc8eb8c705161f6f47470deee2dd))
+- Keep a download when no checksum is published for it any more ([`864d7c1`](https://github.com/vpndetection-io/cli/commit/864d7c1ce699d76908fee0f7472eea37e7dfd2cf))
+
 ## 2.3.0 - 2026-12-25
 
 ### Breaking changes
