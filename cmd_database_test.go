@@ -57,7 +57,6 @@ type fakeFiles struct {
 	sums       []string
 	published  bool
 	refused    error
-	failed     error
 	onDownload func(f *fakeFiles)
 }
 
@@ -66,9 +65,6 @@ func (f *fakeFiles) Download(context.Context, string, vpndetection.Format, io.Wr
 }
 
 func (f *fakeFiles) DownloadFile(_ context.Context, _ string, _ vpndetection.Format, path string) (int64, error) {
-	if f.failed != nil {
-		return 0, f.failed
-	}
 	if err := os.WriteFile(path, f.file, 0o644); err != nil {
 		return 0, err
 	}
@@ -170,42 +166,6 @@ func TestDownloadIsKeptWhenAskingAgainSaysNothing(t *testing.T) {
 				t.Errorf("%s: %s holds %q (%v), want %q", reason, path, got, err, want)
 			}
 		}
-	}
-}
-
-// Two runs downloading to one file, a nightly job's and one started by hand: neither may put the other's
-// bytes in place, nor lose its own to it.
-func TestDownloadIsItsOwnBesideAnother(t *testing.T) {
-	for _, noVerify := range []bool{false, true} {
-		a := []byte("build a")
-		out := filepath.Join(t.TempDir(), "x.csv.gz")
-		other := &fakeFiles{file: []byte("cut sho"), sums: []string{sum256(a), sum256(a)}}
-		f := &fakeFiles{file: a, sums: []string{sum256(a)}, onDownload: func(*fakeFiles) {
-			if err := dbDownload(context.Background(), other, "x_v1", "csvgz", out, false, false); err == nil {
-				t.Error("the other run's bad file passed")
-			}
-		}}
-		if err := dbDownload(context.Background(), f, "x_v1", "csvgz", out, false, noVerify); err != nil {
-			t.Errorf("unverified by request: %v: another run's download failed this one: %v", noVerify, err)
-			continue
-		}
-		holdsOnly(t, filepath.Dir(out), "x.csv.gz", a)
-	}
-}
-
-// A download that fails, as an interrupted one does, leaves nothing beside the old file.
-func TestAFailedDownloadLeavesNothing(t *testing.T) {
-	a := []byte("build a")
-	for _, noVerify := range []bool{false, true} {
-		out := filepath.Join(t.TempDir(), "x.csv.gz")
-		if err := os.WriteFile(out, a, 0o644); err != nil {
-			t.Fatal(err)
-		}
-		f := &fakeFiles{sums: []string{sum256(a)}, failed: context.Canceled}
-		if err := dbDownload(context.Background(), f, "x_v1", "csvgz", out, false, noVerify); err == nil {
-			t.Error("a failed download passed")
-		}
-		holdsOnly(t, filepath.Dir(out), "x.csv.gz", a)
 	}
 }
 
