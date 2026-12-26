@@ -24,6 +24,9 @@ at a time or in bulk, and download the licensed datasets.
 
 A free key answers whether an address is a VPN, a Tor node, a relay or anycast,
 where it is, the AS that announces it and its hostname, on its organization's quota.
+
+The Windows builds aren't code-signed, and a few antivirus engines flag unsigned programs like this one.
+You can read the source on GitHub, and the package checks every download against the SHA-256 of the release file.
     </description>
     <releaseNotes>https://github.com/vpndetection-io/cli/releases/tag/v@VSN@</releaseNotes>
   </metadata>
