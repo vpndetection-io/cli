@@ -9,7 +9,10 @@ import (
 	"fmt"
 	"io"
 	"os"
+	"os/signal"
+	"path/filepath"
 	"strings"
+	"syscall"
 	"text/tabwriter"
 	"time"
 
@@ -291,6 +294,11 @@ func dbDownload(
 	if out == "" {
 		out = id + "." + extensionFor(f)
 	}
+	// Ctrl-C stops the transfer rather than the process, so that the unfinished file goes with it. A second
+	// one ends the process.
+	ctx, stop := signal.NotifyContext(ctx, os.Interrupt, syscall.SIGTERM)
+	defer stop()
+	context.AfterFunc(ctx, stop)
 
 	// The checksum before the download, not after: a download is of the build live when it starts, so a
 	// checksum taken after a long transfer could name a build published meanwhile and call a good file bad.
@@ -304,9 +312,12 @@ func dbDownload(
 	if sums != nil && sums.SHA256 != "" {
 		return dbDownloadVerified(ctx, db, id, f, out, sums.SHA256)
 	}
-	n, err := db.DownloadFile(ctx, id, f, out)
+	tmp, n, err := downloadBeside(ctx, db, id, f, out)
 	if err != nil {
-		return explainDatabase(err)
+		return err
+	}
+	if err := os.Rename(tmp, out); err != nil {
+		return fmt.Errorf("the download could not be moved into place: %w\nit is at %s", err, tmp)
 	}
 	fmt.Fprintf(os.Stderr, "%s written\n", humanBytes(n))
 
@@ -323,28 +334,57 @@ func dbDownload(
 	return nil
 }
 
+// downloadBeside downloads to a new file in out's directory, where a rename into place is atomic, and
+// returns its path, which the caller moves or removes. The name is this run's own: under a fixed one, a second run
+// downloading to the same out swaps its bytes in between this one's check and its rename.
+func downloadBeside(
+	ctx context.Context, db databaseFiles, id string, f vpndetection.Format, out string,
+) (string, int64, error) {
+	file, err := os.CreateTemp(filepath.Dir(out), filepath.Base(out)+".*.download")
+	if err != nil {
+		return "", 0, err
+	}
+	tmp := file.Name()
+	_ = file.Close()
+	n, err := db.DownloadFile(ctx, id, f, tmp)
+	if err != nil {
+		_ = os.Remove(tmp)
+		if ctx.Err() != nil {
+			return "", 0, fmt.Errorf("interrupted; nothing was written to %s", out)
+		}
+		return "", 0, explainDatabase(err)
+	}
+	return tmp, n, nil
+}
+
 // dbDownloadVerified puts a download at out only once its digest matches, so a
-// bad one never replaces the good file already there. It waits in the same
-// directory, where a rename is atomic, under one fixed name, so a run killed
-// part way leaves a file the next run overwrites rather than one more each time.
+// bad one never replaces the good file already there. One nothing could check
+// is kept beside it as <out>.unchecked.
 func dbDownloadVerified(
 	ctx context.Context, db databaseFiles,
 	id string, f vpndetection.Format, out, want string,
 ) error {
-	unchecked := out + ".unchecked"
-	n, err := db.DownloadFile(ctx, id, f, unchecked)
+	tmp, n, err := downloadBeside(ctx, db, id, f, out)
 	if err != nil {
-		return explainDatabase(err)
+		return err
 	}
-	got, err := sha256File(unchecked)
+	unchecked := out + ".unchecked"
+	got, err := sha256File(tmp)
 	if err != nil {
+		_ = os.Remove(tmp)
 		return err
 	}
 	if got != want {
 		// A build published between the checksum and the download's start: the checksum now names it.
 		again, err := db.Checksums(ctx, id, f)
-		if err != nil {
+		if err != nil || again.SHA256 == "" {
 			// Not known to be bad, so not thrown away: it can be a multi-gigabyte file.
+			if err := os.Rename(tmp, unchecked); err != nil {
+				return fmt.Errorf("the download could not be checked, nor moved to %s: %w\nit is at %s",
+					unchecked, err, tmp)
+			}
+		}
+		if err != nil {
 			return fmt.Errorf(
 				"the download does not match the checksum taken before it, and asking for the checksum again failed: "+
 					"%w\nit is kept unchecked at %s, and nothing was written to %s",
@@ -356,15 +396,14 @@ func dbDownloadVerified(
 					"it is kept unchecked at %s, and nothing was written to %s", unchecked, out)
 		}
 		if again.SHA256 != got {
-			_ = os.Remove(unchecked)
+			_ = os.Remove(tmp)
 			return fmt.Errorf(
 				"checksum mismatch: got %s, expected %s\nthe download was deleted, and nothing was written to %s",
 				got, want, out)
 		}
 	}
-	if err := os.Rename(unchecked, out); err != nil {
-		return fmt.Errorf("the download is verified, but could not be moved into place: %w\nit is at %s",
-			err, unchecked)
+	if err := os.Rename(tmp, out); err != nil {
+		return fmt.Errorf("the download is verified, but could not be moved into place: %w\nit is at %s", err, tmp)
 	}
 	fmt.Fprintf(os.Stderr, "%s written\n", humanBytes(n))
 	fmt.Fprintln(os.Stderr, "sha256 verified")
