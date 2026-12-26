@@ -3,6 +3,7 @@ package main
 import (
 	"context"
 	"fmt"
+	"os"
 	"time"
 
 	"github.com/spf13/pflag"
@@ -104,10 +105,12 @@ func revokeSession(s *Session) {
 	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 	defer cancel()
 	// Only the deployment that issued the token can revoke it, and no other
-	// should be sent it.
+	// should be sent it. A session an older version stored without its API was
+	// signed in to at the environment's or the default, and never at a
+	// --base-url, which was always stored.
 	base := s.BaseURL
 	if base == "" {
-		base = gConfig.sessionBaseURL("")
+		base = os.Getenv("VPNDETECTION_BASE_URL")
 	}
 	_ = revokeToken(ctx, base, s.RefreshToken)
 }

@@ -275,7 +275,7 @@ func TestAReplacedOrRemovedSignInIsRevoked(t *testing.T) {
 }
 
 // Signing out sends each session's token to the deployment that issued it, and to no other, whatever
-// key and API this run would look up with.
+// key and API this run would look up with, a --base-url among them.
 func TestLogoutRevokesEachSessionAtItsOwnAPI(t *testing.T) {
 	var mu sync.Mutex
 	revoked := map[string][]string{}
@@ -292,9 +292,10 @@ func TestLogoutRevokesEachSessionAtItsOwnAPI(t *testing.T) {
 	t.Setenv("VPNDETECTION_API_KEY", "another")
 	t.Setenv("VPNDETECTION_BASE_URL", server("environment"))
 	t.Setenv("VPNDETECTION_SESSION", "")
-	saved, savedRetries := gConfig, fRetries
-	t.Cleanup(func() { gConfig, fRetries = saved, savedRetries })
-	gConfig, fRetries = NewConfig(), 0
+	savedConfig, savedRetries, savedBaseURL := gConfig, fRetries, fBaseURL
+	t.Cleanup(func() { gConfig, fRetries, fBaseURL = savedConfig, savedRetries, savedBaseURL })
+	// As in a new `login --base-url` over an old sign-in, whose token is not that API's.
+	gConfig, fRetries, fBaseURL = NewConfig(), 0, server("--base-url")
 
 	for _, s := range []*Session{
 		{Key: "a", RefreshToken: "token-a", BaseURL: server("a")},
