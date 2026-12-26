@@ -25,6 +25,10 @@ apps:
   vpndetection:
     command: bin/vpndetection
     plugs: [network, network-bind, home, desktop]
+    # One directory for every revision. By default each update copies the settings, the API keys among
+    # them, and a logout would leave the earlier revision's copy behind.
+    environment:
+      XDG_CONFIG_HOME: $SNAP_USER_COMMON/.config
 
 parts:
   vpndetection:

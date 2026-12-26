@@ -2,6 +2,8 @@ package main
 
 import (
 	"fmt"
+	"os"
+	"path/filepath"
 	"strings"
 
 	"github.com/mslmio/libgo-complete/install"
@@ -36,26 +38,33 @@ func cmdCompletion() error {
 		return nil
 	}
 
+	// The snap's home is its own, so it reaches no shell's startup file. By name, since another snap's
+	// terminal, an editor's say, sets the same variables.
+	snapped := os.Getenv("SNAP_NAME") == progBase
+
 	var line string
 	var err error
-	switch strings.ToLower(args[0]) {
-	case "install":
+	switch sub := strings.ToLower(args[0]); {
+	case snapped && (sub == "install" || sub == "uninstall"):
+		return fmt.Errorf("the snap cannot change your shell's startup file; "+
+			"to complete in bash, add the line `%[1]s completion bash` prints to ~/.bashrc (or zsh, fish)", progBase)
+	case sub == "install":
 		if err := install.Install(progBase); err != nil {
 			return err
 		}
 		fmt.Println("installed; start a new shell to pick it up")
 		return nil
-	case "uninstall":
+	case sub == "uninstall":
 		if err := install.Uninstall(progBase); err != nil {
 			return err
 		}
 		fmt.Println("uninstalled")
 		return nil
-	case "bash":
+	case sub == "bash":
 		line, err = install.BashCmd(progBase)
-	case "zsh":
+	case sub == "zsh":
 		line, err = install.ZshCmd(progBase)
-	case "fish":
+	case sub == "fish":
 		line, err = install.FishCmd(progBase)
 	default:
 		printHelpCompletion()
@@ -63,6 +72,10 @@ func cmdCompletion() error {
 	}
 	if err != nil {
 		return err
+	}
+	if snapped {
+		// The path is this revision's, gone two updates later.
+		line = strings.ReplaceAll(line, filepath.Join(os.Getenv("SNAP"), "bin", progBase), progBase)
 	}
 	fmt.Println(line)
 	return nil

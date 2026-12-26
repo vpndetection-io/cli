@@ -4,6 +4,7 @@ import (
 	"io"
 	"os"
 	"os/exec"
+	"path/filepath"
 	"strings"
 	"testing"
 
@@ -153,4 +154,46 @@ func completeLine(t *testing.T, line string) string {
 		t.Fatalf("completing %q: %v", line, err)
 	}
 	return string(out)
+}
+
+// The snap's binary lives at a path that goes with its revision, and its home is not the user's: the line it
+// prints names the command instead, and it says it cannot install one.
+func TestCompletionFromTheSnap(t *testing.T) {
+	isolateConfig(t)
+	self, err := os.Executable()
+	if err != nil {
+		t.Fatal(err)
+	}
+	body, err := os.ReadFile(self)
+	if err != nil {
+		t.Fatal(err)
+	}
+	snap, err := filepath.EvalSymlinks(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	bin := filepath.Join(snap, "bin", "vpndetection")
+	if err := os.MkdirAll(filepath.Dir(bin), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(bin, body, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	run := func(snapName, sub string) (string, error) {
+		cmd := exec.Command(bin, "completion", sub)
+		cmd.Env = append(os.Environ(), "VPNDETECTION_TEST_RUN_MAIN=1", "SNAP="+snap, "SNAP_NAME="+snapName)
+		out, err := cmd.CombinedOutput()
+		return string(out), err
+	}
+
+	if got, err := run("vpndetection", "bash"); err != nil || got != "complete -C vpndetection -o default vpndetection\n" {
+		t.Errorf("completion bash printed %q, err %v; want the command by name", got, err)
+	}
+	if got, err := run("vpndetection", "install"); err == nil || !strings.Contains(got, "completion bash") {
+		t.Errorf("completion install printed %q, err %v; want it refused, naming what to do instead", got, err)
+	}
+	// In another snap's terminal, an editor's say, this is no snap.
+	if got, err := run("code", "bash"); err != nil || !strings.Contains(got, bin) {
+		t.Errorf("completion bash printed %q, err %v; want the binary's path, %s", got, err, bin)
+	}
 }
