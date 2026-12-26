@@ -139,29 +139,32 @@ func TestDownloadRefusesAFileNoChecksumDescribes(t *testing.T) {
 }
 
 // A digest that differs is not yet a bad file: a newer build's does too, and only the checksum asked once
-// more tells them apart. When that call fails the download is kept, and the old file is left alone.
-func TestDownloadIsKeptWhenAskingAgainFails(t *testing.T) {
+// more tells them apart. When that call fails, or names no checksum, the download is kept, and the old file is
+// left alone.
+func TestDownloadIsKeptWhenAskingAgainSaysNothing(t *testing.T) {
 	a, b := []byte("build a"), []byte("build b")
-	f := &fakeFiles{
-		file: b, sums: []string{sum256(a)},
-		onDownload: func(f *fakeFiles) { f.refused = errors.New("connection reset") },
-	}
-	out := filepath.Join(t.TempDir(), "x.csv.gz")
-	if err := os.WriteFile(out, a, 0o644); err != nil {
-		t.Fatal(err)
-	}
-	err := dbDownload(context.Background(), f, "x_v1", "csvgz", out, false, false)
-	if err == nil {
-		t.Fatal("a download nothing vouches for passed")
-	}
-	for _, want := range []string{"connection reset", out + ".unchecked"} {
-		if !strings.Contains(err.Error(), want) {
-			t.Errorf("error was %q, want it to name %q", err, want)
+	for reason, onDownload := range map[string]func(f *fakeFiles){
+		"connection reset":  func(f *fakeFiles) { f.refused = errors.New("connection reset") },
+		"none is published": func(f *fakeFiles) { f.published = true },
+	} {
+		f := &fakeFiles{file: b, sums: []string{sum256(a), ""}, onDownload: onDownload}
+		out := filepath.Join(t.TempDir(), "x.csv.gz")
+		if err := os.WriteFile(out, a, 0o644); err != nil {
+			t.Fatal(err)
 		}
-	}
-	for path, want := range map[string][]byte{out: a, out + ".unchecked": b} {
-		if got, err := os.ReadFile(path); err != nil || string(got) != string(want) {
-			t.Errorf("%s holds %q (%v), want %q", path, got, err, want)
+		err := dbDownload(context.Background(), f, "x_v1", "csvgz", out, false, false)
+		if err == nil {
+			t.Fatalf("%s: a download nothing vouches for passed", reason)
+		}
+		for _, want := range []string{reason, out + ".unchecked"} {
+			if !strings.Contains(err.Error(), want) {
+				t.Errorf("error was %q, want it to name %q", err, want)
+			}
+		}
+		for path, want := range map[string][]byte{out: a, out + ".unchecked": b} {
+			if got, err := os.ReadFile(path); err != nil || string(got) != string(want) {
+				t.Errorf("%s: %s holds %q (%v), want %q", reason, path, got, err, want)
+			}
 		}
 	}
 }

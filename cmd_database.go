@@ -350,6 +350,11 @@ func dbDownloadVerified(
 					"%w\nit is kept unchecked at %s, and nothing was written to %s",
 				explainDatabase(err), unchecked, out)
 		}
+		if again.SHA256 == "" {
+			return fmt.Errorf(
+				"the download does not match the checksum taken before it, and none is published for it now\n"+
+					"it is kept unchecked at %s, and nothing was written to %s", unchecked, out)
+		}
 		if again.SHA256 != got {
 			_ = os.Remove(unchecked)
 			return fmt.Errorf(
