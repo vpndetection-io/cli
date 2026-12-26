@@ -88,8 +88,8 @@ The container knows nothing of a sign-in on your machine, which is why the key c
 The [releases page](https://github.com/vpndetection-io/cli/releases) has a binary for each, FreeBSD, OpenBSD, NetBSD and Solaris among them. On a 64-bit Linux:
 
 ```bash
-curl -LO https://github.com/vpndetection-io/cli/releases/download/v2.3.0/vpndetection_2.3.0_linux_amd64.tar.gz
-tar -xzf vpndetection_2.3.0_linux_amd64.tar.gz
+curl -LO https://github.com/vpndetection-io/cli/releases/download/v2.3.1/vpndetection_2.3.1_linux_amd64.tar.gz
+tar -xzf vpndetection_2.3.1_linux_amd64.tar.gz
 sudo mv vpndetection /usr/local/bin/
 ```
 
