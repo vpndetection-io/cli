@@ -11,7 +11,8 @@ on:
   # ghcr's `latest` and the tap, so it is for the NEWEST tag only. `chocolatey`
   # re-pushes that package alone, packed from this branch rather than the tag.
   # `dockerhub` copies the tag's ghcr image to Docker Hub and moves its `latest`,
-  # so it too is for the newest tag, and sets the page from this branch.
+  # so it too is for the newest tag, and sets the page from this branch. `snap`
+  # publishes to the Snap Store's `stable`, so it is for the newest tag as well.
   workflow_dispatch:
     inputs:
       tag:
@@ -20,7 +21,7 @@ on:
       channel:
         description: all, or one channel to re-publish for an existing release
         type: choice
-        options: [all, chocolatey, dockerhub]
+        options: [all, chocolatey, dockerhub, snap]
         default: all
 
 permissions:
@@ -235,6 +236,29 @@ jobs:
             exit 0
           fi
           ./scripts/update-homebrew.sh "$VSN"
+
+  # Ubuntu's Snap Store, from the release's own linux archives. The secret is an
+  # exported store login, good until 2027-12-24.
+  snap:
+    needs: [version, release]
+    if: >-
+      ${{ !cancelled() && needs.version.result == 'success' &&
+      (needs.release.result == 'success' || inputs.channel == 'snap') }}
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v7
+      - name: Publish the snap
+        env:
+          SNAPCRAFT_STORE_CREDENTIALS: ${{ secrets.SNAPCRAFT_STORE_CREDENTIALS }}
+          VSN: ${{ needs.version.outputs.version }}
+        run: |
+          if [ -z "$SNAPCRAFT_STORE_CREDENTIALS" ] ; then
+            echo "::warning title=Snap Store skipped::SNAPCRAFT_STORE_CREDENTIALS is unset, so $VSN was not published to the Snap Store"
+            exit 0
+          fi
+          ./scripts/update-snap.sh "$VSN"
 
   winget:
     needs: [version, release]

@@ -1,0 +1,37 @@
+name: vpndetection
+title: VPNDetection
+icon: icon.png
+base: core24
+version: "@VSN@"
+summary: Look up whether an IP address is a VPN or proxy
+description: |
+  Looks up whether an IP address belongs to a VPN, a proxy, Tor, a relay, a bot or a
+  hosting network, one address at a time or in bulk, and prints JSON, CSV or YAML.
+website: https://vpndetection.io
+source-code: https://github.com/vpndetection-io/cli
+issues: https://github.com/vpndetection-io/cli/issues
+contact: support@vpndetection.io
+license: MIT
+grade: stable
+confinement: strict
+
+platforms:
+  amd64:
+  arm64:
+    build-on: [amd64, arm64]
+    build-for: [arm64]
+
+apps:
+  vpndetection:
+    command: bin/vpndetection
+    plugs: [network, network-bind, home, desktop]
+
+parts:
+  vpndetection:
+    plugin: dump
+    source:
+      - to amd64: https://github.com/vpndetection-io/cli/releases/download/v@VSN@/vpndetection_@VSN@_linux_amd64.tar.gz
+      - to arm64: https://github.com/vpndetection-io/cli/releases/download/v@VSN@/vpndetection_@VSN@_linux_arm64.tar.gz
+    organize:
+      vpndetection: bin/vpndetection
+    prime: [bin]

@@ -114,6 +114,10 @@ from `dockerhub/overview.md` on every run. There is no build targeting a
 private registry: a script naming one cannot live in a public repo, and the
 pre-push leak gate refuses it. Anything internal pulls the public image.
 
+**The snap holds the release's own linux archives, never a build of its own**: `scripts/update-snap.sh`
+fills `snap/snapcraft.yaml.tmpl` and packs one tree per architecture, since snapcraft's destructive mode
+builds in place. An upload leaves the store page's icon alone; `snapcraft upload-metadata --force` sets it.
+
 ## Gotchas hit building it
 
 - **A download is checked against the checksum taken BEFORE it** (1.11.4). The
@@ -134,6 +138,9 @@ pre-push leak gate refuses it. Anything internal pulls the public image.
   README, `dist/macos.sh` and the formula template's `depends_on macos:`.
   `go.mod` is the floor, 1.26 like every Go module here, proven by ci.yml's
   1.26 leg.
+- **A test takes its config directory from `isolateConfig`**, never `XDG_CONFIG_HOME` alone, which Go
+  reads on Linux only: on a Mac the tests then share, and write, the developer's real settings. ci.yml's
+  `macos` job runs them there.
 - **`windows/arm` is gone.** Go no longer supports 32-bit Windows on ARM, and
   asking for it fails the whole cross-compile run rather than skipping.
 - **bbolt takes an exclusive lock on the cache file.** A second invocation while
