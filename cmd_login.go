@@ -124,8 +124,9 @@ func cmdLogin() error {
 	}
 
 	if !fNoCheck {
-		// At the API it is stored with, where later commands will use it.
-		if err := checkKey(key, base); err != nil {
+		// At the API it is stored with, where later commands will use it. Said outright, or another session
+		// holding the same key would lend its own.
+		if err := checkKey(key, session.BaseURL); err != nil {
 			return err
 		}
 	}

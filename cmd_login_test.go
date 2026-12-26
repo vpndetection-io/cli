@@ -309,3 +309,72 @@ func TestLogoutRevokesEachSessionAtItsOwnAPI(t *testing.T) {
 		t.Errorf("revoked %v, want %v", revoked, want)
 	}
 }
+
+// hostRecorder answers every lookup and keeps the host each request was sent to.
+type hostRecorder struct{ hosts []string }
+
+func (h *hostRecorder) RoundTrip(r *http.Request) (*http.Response, error) {
+	h.hosts = append(h.hosts, r.URL.Host)
+	answer := `{"ip":"1.1.1.1","is_vpn":false}`
+	if r.URL.Path == "/batch" {
+		answer = `{"results":{"1.1.1.1":` + answer + `},"errors":{}}`
+	}
+	return &http.Response{
+		StatusCode: http.StatusOK, Request: r,
+		Header: http.Header{"Content-Type": {"application/json"}},
+		Body:   io.NopCloser(strings.NewReader(answer)),
+	}, nil
+}
+
+// A key another session holds too is still checked at the API it is being stored with, and a session name
+// that --key is used with is said to be unknown, except by the login that makes it.
+func TestAKeyGoesToTheAPIItsSessionNames(t *testing.T) {
+	savedArgs, savedFlags, savedConfig := os.Args, pflag.CommandLine, gConfig
+	savedKey, savedSession, savedNoCache, savedTransport := fKey, fSession, fNoCache, http.DefaultTransport
+	t.Cleanup(func() {
+		os.Args, pflag.CommandLine, gConfig = savedArgs, savedFlags, savedConfig
+		fKey, fSession, fNoCache, http.DefaultTransport = savedKey, savedSession, savedNoCache, savedTransport
+	})
+	api := strings.TrimPrefix(vpndetection.DefaultBaseURL, "https://")
+	for _, c := range []struct {
+		name   string
+		args   []string
+		run    func() error
+		host   string
+		warned bool
+	}{
+		{"login with a key acme holds", []string{"login", "k"}, cmdLogin, api, false},
+		{"login to a new session", []string{"login", "k", "--session", "new"}, cmdLogin, api, false},
+		{"a known session", []string{"1.1.1.1", "--key", "other", "--session", "acme"}, cmdDefault, "acme.example.com", false},
+		{"a misspelled one", []string{"1.1.1.1", "--key", "other", "--session", "acmee"}, cmdDefault, api, true},
+	} {
+		isolateConfig(t)
+		t.Setenv("VPNDETECTION_API_KEY", "")
+		t.Setenv("VPNDETECTION_SESSION", "")
+		t.Setenv("VPNDETECTION_BASE_URL", "")
+		gConfig = NewConfig()
+		gConfig.CacheEnabled = false
+		gConfig.Sessions["acme"] = &Session{Key: "k", BaseURL: "https://acme.example.com"}
+		gConfig.Active = "acme"
+		seen := &hostRecorder{}
+		http.DefaultTransport = seen
+		os.Args = append([]string{"vpndetection"}, c.args...)
+		pflag.CommandLine = pflag.NewFlagSet("vpndetection", pflag.ContinueOnError)
+
+		var err error
+		file, _ := captureFile(t, &os.Stderr, func() error {
+			_, err = captureStdout(t, c.run)
+			return err
+		})
+		stderr, readErr := io.ReadAll(file)
+		if err != nil || readErr != nil {
+			t.Fatalf("%s: %v, %v", c.name, err, readErr)
+		}
+		if want := []string{c.host}; !reflect.DeepEqual(seen.hosts, want) {
+			t.Errorf("%s: asked %v, want %v", c.name, seen.hosts, want)
+		}
+		if got := strings.Contains(string(stderr), `no session named "acmee"`); got != c.warned {
+			t.Errorf("%s: standard error was %q; warned of the session: %v, want %v", c.name, stderr, got, c.warned)
+		}
+	}
+}
