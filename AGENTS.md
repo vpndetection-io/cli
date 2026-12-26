@@ -117,6 +117,8 @@ pre-push leak gate refuses it. Anything internal pulls the public image.
 **The snap holds the release's own linux archives, never a build of its own**: `scripts/update-snap.sh`
 fills `snap/snapcraft.yaml.tmpl` and packs one tree per architecture, since snapcraft's destructive mode
 builds in place. An upload leaves the store page's icon alone; `snapcraft upload-metadata --force` sets it.
+Its settings go in `$SNAP_USER_COMMON`, since each update copies the default place, API keys included, and a
+logout would leave the copy. `completion` knows the snap by `SNAP_NAME`: its home is no shell's.
 
 ## Gotchas hit building it
 
