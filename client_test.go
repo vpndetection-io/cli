@@ -30,7 +30,7 @@ func TestExplainLeavesALookup403ToTheAPI(t *testing.T) {
 // A spent allowance without a key is a spent keyless day, which `whoami` cannot show, since it
 // needs a key: the hint names signing up instead.
 func TestExplainSendsASpentKeylessCallerToSignUp(t *testing.T) {
-	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
+	isolateConfig(t)
 	t.Setenv("VPNDETECTION_API_KEY", "")
 	t.Setenv("VPNDETECTION_SESSION", "")
 	saved := gConfig
@@ -115,7 +115,7 @@ func TestEveryRequestNamesTheCLIThenTheSDK(t *testing.T) {
 	}))
 	t.Cleanup(api.Close)
 
-	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
+	isolateConfig(t)
 	t.Setenv("VPNDETECTION_API_KEY", "")
 	t.Setenv("VPNDETECTION_SESSION", "")
 	savedConfig, savedBaseURL := gConfig, fBaseURL

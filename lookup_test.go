@@ -52,7 +52,7 @@ func TestBulkIsNotCappedAtTheBatchEndpointsThousand(t *testing.T) {
 	}))
 	t.Cleanup(api.Close)
 
-	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
+	isolateConfig(t)
 	t.Setenv("VPNDETECTION_API_KEY", "test-key")
 	t.Setenv("VPNDETECTION_SESSION", "")
 	savedConfig, savedBaseURL, savedNoCache := gConfig, fBaseURL, fNoCache
@@ -135,7 +135,7 @@ func TestTheVisitorsAgentGoesWithEveryAddress(t *testing.T) {
 			_ = json.NewEncoder(w).Encode(map[string]any{"ip": ip, "is_vpn": false})
 		}))
 
-		t.Setenv("XDG_CONFIG_HOME", t.TempDir())
+		isolateConfig(t)
 		t.Setenv("VPNDETECTION_API_KEY", key)
 		t.Setenv("VPNDETECTION_SESSION", "")
 		savedConfig, savedBaseURL, savedNoCache := gConfig, fBaseURL, fNoCache
@@ -165,7 +165,7 @@ func TestShowAbsentListsTheVerdictOnlyForALookupSendingAnAgent(t *testing.T) {
 	}))
 	t.Cleanup(api.Close)
 
-	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
+	isolateConfig(t)
 	t.Setenv("VPNDETECTION_API_KEY", "")
 	t.Setenv("VPNDETECTION_SESSION", "")
 	savedConfig, savedBaseURL, savedNoCache := gConfig, fBaseURL, fNoCache
@@ -207,7 +207,7 @@ func TestLookupWithoutAKeyIsOneGetPerAddress(t *testing.T) {
 	}))
 	t.Cleanup(api.Close)
 
-	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
+	isolateConfig(t)
 	t.Setenv("VPNDETECTION_API_KEY", "")
 	t.Setenv("VPNDETECTION_SESSION", "")
 	savedConfig, savedBaseURL, savedNoCache := gConfig, fBaseURL, fNoCache
@@ -267,7 +267,7 @@ func TestLookupsWithoutAKeyRunAtTheConcurrency(t *testing.T) {
 	}))
 	t.Cleanup(api.Close)
 
-	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
+	isolateConfig(t)
 	t.Setenv("VPNDETECTION_API_KEY", "")
 	t.Setenv("VPNDETECTION_SESSION", "")
 	savedConfig, savedBaseURL, savedNoCache, savedConcurrency := gConfig, fBaseURL, fNoCache, fConcurrency
@@ -309,7 +309,7 @@ func TestAFreeKeysRefusedBatchIsLookedUpOneByOne(t *testing.T) {
 	}))
 	t.Cleanup(api.Close)
 
-	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
+	isolateConfig(t)
 	t.Setenv("VPNDETECTION_API_KEY", "free-key")
 	t.Setenv("VPNDETECTION_SESSION", "")
 	savedConfig, savedBaseURL, savedNoCache := gConfig, fBaseURL, fNoCache
@@ -372,7 +372,7 @@ func TestAFreeKeysPartlyRefusedListIsAnsweredInFull(t *testing.T) {
 	}))
 	t.Cleanup(api.Close)
 
-	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
+	isolateConfig(t)
 	t.Setenv("VPNDETECTION_API_KEY", "free-key")
 	t.Setenv("VPNDETECTION_SESSION", "")
 	savedConfig, savedBaseURL, savedNoCache := gConfig, fBaseURL, fNoCache
@@ -428,7 +428,7 @@ func TestASpentKeylessDaySendsNoMoreLookups(t *testing.T) {
 	}))
 	t.Cleanup(api.Close)
 
-	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
+	isolateConfig(t)
 	t.Setenv("VPNDETECTION_API_KEY", "")
 	t.Setenv("VPNDETECTION_SESSION", "")
 	savedConfig, savedBaseURL, savedNoCache, savedWidth := gConfig, fBaseURL, fNoCache, fConcurrency
@@ -469,7 +469,7 @@ func TestLookupReportsAnUnansweredAddress(t *testing.T) {
 	}))
 	t.Cleanup(api.Close)
 
-	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
+	isolateConfig(t)
 	t.Setenv("VPNDETECTION_API_KEY", "test-key")
 	t.Setenv("VPNDETECTION_SESSION", "")
 	savedConfig, savedBaseURL, savedNoCache := gConfig, fBaseURL, fNoCache
@@ -503,7 +503,7 @@ func TestCSVReportsAnUnansweredAddressOnStandardError(t *testing.T) {
 	}))
 	t.Cleanup(api.Close)
 
-	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
+	isolateConfig(t)
 	t.Setenv("VPNDETECTION_API_KEY", "test-key")
 	t.Setenv("VPNDETECTION_SESSION", "")
 	savedConfig, savedBaseURL, savedNoCache := gConfig, fBaseURL, fNoCache
@@ -561,7 +561,7 @@ func TestLookupReadsAListAfterAByteOrderMark(t *testing.T) {
 	}))
 	t.Cleanup(api.Close)
 
-	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
+	isolateConfig(t)
 	t.Setenv("VPNDETECTION_API_KEY", "test-key")
 	t.Setenv("VPNDETECTION_SESSION", "")
 	savedConfig, savedBaseURL, savedNoCache := gConfig, fBaseURL, fNoCache
@@ -607,7 +607,7 @@ func TestAnASTypeTheAnswerLeftOutIsAbsentNotEmpty(t *testing.T) {
 	}))
 	t.Cleanup(api.Close)
 
-	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
+	isolateConfig(t)
 	t.Setenv("VPNDETECTION_API_KEY", "")
 	t.Setenv("VPNDETECTION_SESSION", "")
 	savedConfig, savedBaseURL, savedNoCache := gConfig, fBaseURL, fNoCache
@@ -657,7 +657,7 @@ func TestAnIsVpnTheAnswerLeftOutIsAbsentNotFalse(t *testing.T) {
 	}))
 	t.Cleanup(api.Close)
 
-	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
+	isolateConfig(t)
 	t.Setenv("VPNDETECTION_API_KEY", "")
 	t.Setenv("VPNDETECTION_SESSION", "")
 	savedConfig, savedBaseURL, savedNoCache := gConfig, fBaseURL, fNoCache
@@ -719,7 +719,7 @@ func TestACappedAnswerPrintsAndFailsTheCommand(t *testing.T) {
 	}))
 	t.Cleanup(api.Close)
 
-	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
+	isolateConfig(t)
 	t.Setenv("VPNDETECTION_API_KEY", "test-key")
 	t.Setenv("VPNDETECTION_SESSION", "")
 	savedConfig, savedBaseURL, savedNoCache := gConfig, fBaseURL, fNoCache
@@ -776,7 +776,7 @@ func TestACappedAnswerSendsTheNextLookup(t *testing.T) {
 	}))
 	t.Cleanup(api.Close)
 
-	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
+	isolateConfig(t)
 	t.Setenv("VPNDETECTION_API_KEY", "free-key")
 	t.Setenv("VPNDETECTION_SESSION", "")
 	savedConfig, savedBaseURL, savedNoCache := gConfig, fBaseURL, fNoCache
@@ -869,7 +869,7 @@ func TestAListIsReadLooselyAndSaysWhatItSkipped(t *testing.T) {
 // wrote to standard error.
 func lookedUp(t *testing.T, stdin *os.File, args ...string) (addrs, note string) {
 	t.Helper()
-	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
+	isolateConfig(t)
 	t.Setenv("VPNDETECTION_API_KEY", "")
 	t.Setenv("VPNDETECTION_SESSION", "")
 	savedArgs, savedFlags, savedStdin := os.Args, pflag.CommandLine, os.Stdin

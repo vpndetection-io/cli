@@ -61,7 +61,7 @@ func TestResolveKeyPrecedence(t *testing.T) {
 // A mistyped --session would otherwise look up on whatever else is at hand, the
 // environment's key or none, while `login --key` names a session yet to exist.
 func TestASessionNamedButNotStoredIsRefused(t *testing.T) {
-	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
+	isolateConfig(t)
 	t.Setenv("VPNDETECTION_API_KEY", "from-env")
 	saved := gConfig
 	t.Cleanup(func() { gConfig, fKey, fSession = saved, "", "" })
@@ -172,8 +172,7 @@ func TestResolveBaseURL(t *testing.T) {
 // A config file is written 0600 and its directory 0700, because it holds API
 // keys in plain text.
 func TestConfigFilePermissions(t *testing.T) {
-	dir := t.TempDir()
-	t.Setenv("XDG_CONFIG_HOME", dir)
+	isolateConfig(t)
 
 	cfg := NewConfig()
 	cfg.Sessions["a"] = &Session{Key: "secret", Created: time.Now()}
@@ -205,8 +204,7 @@ func TestConfigFilePermissions(t *testing.T) {
 // A config file that cannot be parsed must NOT be replaced with a default one:
 // it holds credentials that cannot be recovered from anywhere else.
 func TestLoadConfigRefusesToClobberGarbage(t *testing.T) {
-	dir := t.TempDir()
-	t.Setenv("XDG_CONFIG_HOME", dir)
+	isolateConfig(t)
 	path, err := ConfigPath()
 	if err != nil {
 		t.Fatal(err)
@@ -230,7 +228,7 @@ func TestLoadConfigRefusesToClobberGarbage(t *testing.T) {
 // not read: init carries on with an empty config, and the first login or
 // setting saved from it would otherwise replace every stored key with its own.
 func TestSaveConfigKeepsAFileItCannotRead(t *testing.T) {
-	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
+	isolateConfig(t)
 	path, err := ConfigPath()
 	if err != nil {
 		t.Fatal(err)
@@ -268,7 +266,7 @@ func TestLoadConfigRefusesWhatOthersCanOpen(t *testing.T) {
 		{"a directory its group can write", 0o600, 0o770, "chmod 700"},
 	} {
 		t.Run(tt.name, func(t *testing.T) {
-			t.Setenv("XDG_CONFIG_HOME", t.TempDir())
+			isolateConfig(t)
 			if err := SaveConfig(NewConfig()); err != nil {
 				t.Fatal(err)
 			}
@@ -341,7 +339,7 @@ func TestMaskKey(t *testing.T) {
 // as it is now rather than over whatever another terminal saved since this
 // process read it, and it is written at most once a minute.
 func TestNewClientStampsTheSessionItUses(t *testing.T) {
-	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
+	isolateConfig(t)
 	t.Setenv("VPNDETECTION_API_KEY", "")
 	t.Setenv("VPNDETECTION_SESSION", "")
 	savedConfig, savedKey, savedSession := gConfig, fKey, fSession
@@ -407,7 +405,7 @@ func TestNewClientStampsTheSessionItUses(t *testing.T) {
 // temp file, one save renames the other's half-written copy into place, or
 // finds it already gone.
 func TestSaveConfigConcurrently(t *testing.T) {
-	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
+	isolateConfig(t)
 	cfg := NewConfig()
 	cfg.Sessions["work"] = &Session{Key: "key-work"}
 

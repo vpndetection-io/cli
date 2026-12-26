@@ -46,6 +46,17 @@ jobs:
             GOOS="$goos" govulncheck ./...
           done
 
+  # A Mac keeps a user's settings in another place than Linux does, and MacPorts
+  # runs these tests on one. On the go.mod floor, so there is no pin to move.
+  macos:
+    runs-on: macos-15
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-go@v7
+        with:
+          go-version-file: go.mod
+      - run: go test ./...
+
   # The release builds every target from one machine, so a cross-compilation
   # failure has to surface before the tag rather than during it.
   cross:

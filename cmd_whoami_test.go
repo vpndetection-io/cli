@@ -15,7 +15,7 @@ import (
 // because a script parses what is there and reads an exit 0 as an answer. The
 // readable block still says so in prose and exits 0.
 func TestWhoamiWithNoKey(t *testing.T) {
-	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
+	isolateConfig(t)
 	t.Setenv("VPNDETECTION_API_KEY", "")
 	t.Setenv("VPNDETECTION_SESSION", "")
 	savedArgs, savedFlags, savedConfig := os.Args, pflag.CommandLine, gConfig
@@ -126,7 +126,7 @@ func whoamiAgainst(t *testing.T, answer string) string {
 		_, _ = io.WriteString(w, answer)
 	}))
 	t.Cleanup(api.Close)
-	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
+	isolateConfig(t)
 	t.Setenv("VPNDETECTION_API_KEY", "vd_test_0123456789abcdef")
 	t.Setenv("VPNDETECTION_SESSION", "")
 	t.Setenv("VPNDETECTION_BASE_URL", api.URL)

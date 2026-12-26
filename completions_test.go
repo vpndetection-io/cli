@@ -145,9 +145,9 @@ func completeLine(t *testing.T, line string) string {
 	if err != nil {
 		t.Fatal(err)
 	}
+	isolateConfig(t)
 	cmd := exec.Command(self)
-	cmd.Env = append(os.Environ(), "VPNDETECTION_TEST_RUN_MAIN=1", "COMP_LINE="+line,
-		"XDG_CONFIG_HOME="+t.TempDir())
+	cmd.Env = append(os.Environ(), "VPNDETECTION_TEST_RUN_MAIN=1", "COMP_LINE="+line)
 	out, err := cmd.Output()
 	if err != nil {
 		t.Fatalf("completing %q: %v", line, err)

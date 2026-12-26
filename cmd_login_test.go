@@ -55,7 +55,7 @@ func TestLoginChecksAKeyWithALookup(t *testing.T) {
 	}))
 	t.Cleanup(api.Close)
 
-	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
+	isolateConfig(t)
 	t.Setenv("VPNDETECTION_API_KEY", "")
 	t.Setenv("VPNDETECTION_SESSION", "")
 	savedConfig, savedNoCache := gConfig, fNoCache
@@ -135,7 +135,7 @@ func TestCheckKeyStoresAKeyThatOnlyDownloads(t *testing.T) {
 			}
 			t.Cleanup(api.Close)
 
-			t.Setenv("XDG_CONFIG_HOME", t.TempDir())
+			isolateConfig(t)
 			t.Setenv("VPNDETECTION_API_KEY", "")
 			t.Setenv("VPNDETECTION_BASE_URL", "")
 			t.Setenv("VPNDETECTION_SESSION", "")
@@ -195,7 +195,7 @@ func TestASignInIsStoredWithTheAPIItUsed(t *testing.T) {
 	t.Cleanup(api.Close)
 	savedArgs, savedFlags, savedConfig, savedKey := os.Args, pflag.CommandLine, gConfig, fKey
 	t.Cleanup(func() { os.Args, pflag.CommandLine, gConfig, fKey = savedArgs, savedFlags, savedConfig, savedKey })
-	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
+	isolateConfig(t)
 	t.Setenv("VPNDETECTION_API_KEY", "")
 	t.Setenv("VPNDETECTION_SESSION", "")
 
@@ -252,7 +252,7 @@ func TestAReplacedOrRemovedSignInIsRevoked(t *testing.T) {
 		t.Cleanup(api.Close)
 		savedArgs, savedFlags, savedConfig := os.Args, pflag.CommandLine, gConfig
 		t.Cleanup(func() { os.Args, pflag.CommandLine, gConfig = savedArgs, savedFlags, savedConfig })
-		t.Setenv("XDG_CONFIG_HOME", t.TempDir())
+		isolateConfig(t)
 		t.Setenv("VPNDETECTION_API_KEY", "")
 		t.Setenv("VPNDETECTION_SESSION", "")
 		t.Setenv("VPNDETECTION_BASE_URL", "")
@@ -288,7 +288,7 @@ func TestLogoutRevokesEachSessionAtItsOwnAPI(t *testing.T) {
 		t.Cleanup(s.Close)
 		return s.URL
 	}
-	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
+	isolateConfig(t)
 	t.Setenv("VPNDETECTION_API_KEY", "another")
 	t.Setenv("VPNDETECTION_BASE_URL", server("environment"))
 	t.Setenv("VPNDETECTION_SESSION", "")
