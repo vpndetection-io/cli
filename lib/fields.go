@@ -5,6 +5,7 @@ package lib
 import (
 	"encoding/json"
 	"fmt"
+	"slices"
 	"sort"
 	"strings"
 )
@@ -109,6 +110,14 @@ var Columns = []string{
 // all they can be.
 var retired = map[string]bool{"vpn.method": true}
 
+// WebFields is every field of one web server in an address's web, in the order
+// the readable block lists them.
+var WebFields = []string{
+	"port", "tls_ok", "session_ok", "status_code", "server", "location", "title",
+	"cert_subject_cn", "cert_subject_o", "cert_issuer_dn", "cert_browser_trusted", "tls_version",
+	"first_seen", "last_seen",
+}
+
 // Flags are the top-level booleans, which is what a summary line shows, in the
 // order the answer carries them.
 var Flags = []string{
@@ -131,6 +140,8 @@ type Cell struct {
 	// EmptyObject is a detail object that arrived as {}, which says the flag
 	// above it is false. Its Text is "", as a present empty string's is.
 	EmptyObject bool
+	// Entries is a list of objects, one by one, whose JSON is Text.
+	Entries []map[string]any
 }
 
 // Record is one answer flattened to dotted field names.
@@ -185,8 +196,23 @@ func walk(rec Record, prefix string, tree map[string]any) {
 			walk(rec, key, sub)
 			continue
 		}
-		rec[key] = Cell{Text: scalar(v), Present: true}
+		rec[key] = Cell{Text: scalar(v), Present: true, Entries: objects(v)}
 	}
+}
+
+// objects is a list's entries where each is an object, and nil otherwise.
+func objects(v any) []map[string]any {
+	list, ok := v.([]any)
+	if !ok {
+		return nil
+	}
+	entries := make([]map[string]any, len(list))
+	for i, item := range list {
+		if entries[i], ok = item.(map[string]any); !ok {
+			return nil
+		}
+	}
+	return entries
 }
 
 // scalar renders a JSON value as the text a table or CSV shows.
@@ -220,12 +246,43 @@ func scalar(v any) string {
 // Get reads one dotted field.
 func (r Record) Get(field string) Cell { return r[field] }
 
+// LeftOut is which selected fields an answer lacks because the plan behind it
+// does not include them, and which it cannot tell: a field of a detail object
+// that arrived empty, as its flag is false, on whatever plan has the object.
+// Neither has one that no plan is answered with, cap_reached, which only a key's
+// answer carries, or user_agent, which only a lookup sending an agent gets.
+func LeftOut(v any, fields []string) (out, unsettled []string, err error) {
+	rec, err := Flatten(v)
+	if err != nil {
+		return nil, nil, err
+	}
+	for _, f := range fields {
+		obj, _, nested := strings.Cut(f, ".")
+		switch {
+		case retired[f], f == "cap_reached", obj == "user_agent", rec.carries(f):
+		case nested && rec[obj].EmptyObject:
+			unsettled = append(unsettled, f)
+		default:
+			out = append(out, f)
+		}
+	}
+	return out, unsettled, nil
+}
+
+// carries reports whether the answer holds a field, or any field of an object.
+func (r Record) carries(f string) bool {
+	return r[f].Present || slices.ContainsFunc(ExpandFields([]string{f}), func(col string) bool {
+		return r[col].Present
+	})
+}
+
 // Objects are the detail objects, in the order output presents them: each
-// flag's, in Flags' order, then the location and the AS, which every answer
-// carries whole, the company and abuse contact, and the visitor's agent.
+// flag's, in Flags' order, web's list of them included, then the location and
+// the AS, which every answer carries whole, the company and abuse contact, and
+// the visitor's agent.
 var Objects = []string{
 	"vpn", "hosting", "relay", "tor", "cdn", "bot", "resproxy", "dcproxy", "mobproxy",
-	"ispproxy", "pubproxy", "carrier", "satellite", "ssh", "smtp", "dns_resolver", "bittorrent",
+	"ispproxy", "pubproxy", "carrier", "satellite", "ssh", "smtp", "web", "dns_resolver", "bittorrent",
 	"location", "asn", "company", "abuse", "user_agent",
 }
 
@@ -299,7 +356,7 @@ func (r Record) listed(absent, agentSent bool) []string {
 			continue
 		}
 		for _, col := range Columns {
-			if strings.HasPrefix(col, obj+".") {
+			if col == obj || strings.HasPrefix(col, obj+".") {
 				emit(col)
 			}
 		}
@@ -340,15 +397,21 @@ func ValidateFields(fields []string) error {
 		}
 	}
 	var bad []string
+	var hint string
 	for _, f := range fields {
-		if !known[f] {
-			bad = append(bad, f)
+		if known[f] {
+			continue
+		}
+		bad = append(bad, f)
+		// web.port is a row of the readable block, and web the field it is in.
+		if strings.HasPrefix(f, "web.") {
+			hint = "; web is a list, selected whole as web"
 		}
 	}
 	if len(bad) == 0 {
 		return nil
 	}
-	return fmt.Errorf("unknown field(s): %s", strings.Join(bad, ", "))
+	return fmt.Errorf("unknown field(s): %s%s", strings.Join(bad, ", "), hint)
 }
 
 // ExpandFields turns a selection into concrete columns, so naming an object

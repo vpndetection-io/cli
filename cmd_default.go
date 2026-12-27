@@ -93,7 +93,8 @@ Options:
   Output:
     --field <field>, -f <field>
       only these fields, comma separated. Dotted for nested ones, as
-      'vpn.provider'. Naming an object selects all of it.
+      'vpn.provider'. Naming an object selects all of it. One your plan
+      does not include is named on standard error.
     --show-absent
       also list the fields your plan does not include, each as '-', in the
       readable block.

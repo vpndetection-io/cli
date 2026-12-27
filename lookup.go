@@ -6,6 +6,8 @@ import (
 	"fmt"
 	"net/netip"
 	"os"
+	"slices"
+	"strings"
 
 	"github.com/fatih/color"
 	"github.com/spf13/pflag"
@@ -68,6 +70,7 @@ func runLookup(ctx context.Context, args []string, opts lookupOpts) error {
 		cappedErr  error
 		skipped    iputil.Skipped
 	)
+	leftOut := leftOutNote{open: opts.fields}
 	opts.input.Skipped = &skipped
 
 	// Buffered until the shape is known, because the format depends on the
@@ -123,6 +126,7 @@ func runLookup(ctx context.Context, args []string, opts lookupOpts) error {
 			if err := writer.Write(ip, answer.Result); err != nil {
 				return err
 			}
+			leftOut.judge(answer)
 		}
 		chunk = chunk[:0]
 		return nil
@@ -149,6 +153,7 @@ func runLookup(ctx context.Context, args []string, opts lookupOpts) error {
 	if err := writer.Close(); err != nil {
 		return err
 	}
+	leftOut.print()
 	noteSkipped(skipped)
 	if cappedErr != nil {
 		return explain(cappedErr)
@@ -172,6 +177,50 @@ func noteSkipped(skipped iputil.Skipped) {
 			skipped.Count, skipped.First)
 	}
 }
+
+// leftOutNote says on standard error which of the --field selection the plan does
+// not include. Its answer is then {} or a '-', which reads as "nothing there"
+// to whoever does not know that a plan leaves fields out.
+type leftOutNote struct {
+	// open is the fields no answer has settled yet.
+	open   []string
+	out    []string
+	cached bool
+}
+
+// judge reads answers until one settles every field, since one plan is behind
+// them all. Not a bogon's, which no plan gives, nor a capped one, which has the
+// basics alone.
+func (n *leftOutNote) judge(answer Answer) {
+	if len(n.open) == 0 || answer.Err != nil || answer.Result.IsBogon || reduced(answer.Result) {
+		return
+	}
+	out, unsettled, err := lib.LeftOut(answer.Result, n.open)
+	if err != nil {
+		return
+	}
+	n.open = unsettled
+	for _, f := range out {
+		if !slices.Contains(n.out, f) {
+			n.out = append(n.out, f)
+			n.cached = n.cached || answer.Cached
+		}
+	}
+}
+
+func (n *leftOutNote) print() {
+	if len(n.out) == 0 {
+		return
+	}
+	fmt.Fprintf(os.Stderr, "not on your plan, so left out of the answer: %s (see %s)\n",
+		strings.Join(n.out, ", "), plansURL)
+	if n.cached {
+		fmt.Fprintln(os.Stderr, "that answer is from the cache; if your plan has changed since, add --nocache")
+	}
+}
+
+// plansURL is the docs page listing which plan answers which field.
+const plansURL = "https://docs.vpndetection.io/get-started/plans-and-fields"
 
 // checkArgs refuses an argument that is no address, range or CIDR and names no readable file.
 // iputil skips such a token, which is right for a list file's header line but not for something
@@ -219,7 +268,13 @@ func writeOne(ip string, answer *vpndetection.Result, opts lookupOpts) error {
 	if err := w.Write(ip, answer); err != nil {
 		return err
 	}
-	return w.Close()
+	if err := w.Close(); err != nil {
+		return err
+	}
+	leftOut := leftOutNote{open: opts.fields}
+	leftOut.judge(Answer{Result: answer})
+	leftOut.print()
+	return nil
 }
 
 // userAgentFlag registers --user-agent, which the lookups of addresses take and

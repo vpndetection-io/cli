@@ -138,7 +138,7 @@ func (c *Cache) Get(ip, agent string) *Answer {
 		// behind the one lock bbolt has. Sweep handles removal.
 		return nil
 	}
-	return &Answer{Result: found.Result}
+	return &Answer{Result: found.Result, Cached: true}
 }
 
 // PutBatch stores many answers to lookups sending agent in one transaction,

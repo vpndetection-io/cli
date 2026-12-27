@@ -1,6 +1,7 @@
 package lib
 
 import (
+	"maps"
 	"reflect"
 	"slices"
 	"strings"
@@ -253,6 +254,49 @@ func TestColumnsAreTheSDKsFields(t *testing.T) {
 	}
 }
 
+// WebFields holds every field the SDK reads of a web server, and no other.
+func TestWebFieldsAreTheSDKsFields(t *testing.T) {
+	var server vpndetection.WebDetail
+	fill(reflect.ValueOf(&server).Elem())
+	rec, err := Flatten(&server)
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := slices.Sorted(maps.Keys(rec))
+	if got := slices.Sorted(slices.Values(WebFields)); !reflect.DeepEqual(got, want) {
+		t.Errorf("WebFields = %v, want the SDK's %v", got, want)
+	}
+}
+
+// A selected field is left out by the plan only when nothing of it is there, and the answer does not
+// lack it for a reason of its own. An empty object says its flag is false, and nothing of its fields.
+func TestLeftOutIsWhatThePlanDoesNotInclude(t *testing.T) {
+	const paid = `{"ip":"1.1.1.1","is_bogon":false,"is_ssh":false,"ssh":{},"is_web":false,"web":[]}`
+	for _, c := range []struct {
+		body      string
+		fields    string
+		out       string
+		unsettled string
+	}{
+		{freeKeyAnswer, "ssh,web,is_ssh,ssh.port", "ssh,web,is_ssh,ssh.port", ""},
+		{freeKeyAnswer, "ip,hostname,tor,tor.provider,location,location.country", "", "tor.provider"},
+		{freeKeyAnswer, "location.city", "location.city", ""},
+		{paid, "ssh,web,is_ssh,ssh.port", "", "ssh.port"},
+		// A lookup that sent no agent, one without a key, and a field no plan has now.
+		{freeKeyAnswer, "user_agent,user_agent.kind,cap_reached,vpn.method", "", ""},
+	} {
+		var v any
+		if err := jsonUnmarshal(c.body, &v); err != nil {
+			t.Fatal(err)
+		}
+		out, unsettled, err := LeftOut(v, strings.Split(c.fields, ","))
+		if err != nil || strings.Join(out, ",") != c.out || strings.Join(unsettled, ",") != c.unsettled {
+			t.Errorf("LeftOut(%s, %s) = %v, %v, %v, want %q and %q",
+				c.body, c.fields, out, unsettled, err, c.out, c.unsettled)
+		}
+	}
+}
+
 // Flags and Objects are what the readable block lists Columns by, so a flag or
 // an object Columns gains and they do not name prints apart from its family.
 // A flag appended to Columns may be listed beside its family instead, as
@@ -270,7 +314,8 @@ func TestFlagsAndObjectsFollowColumns(t *testing.T) {
 				}
 			}
 		}
-		if obj, _, nested := strings.Cut(col, "."); nested && !seen[obj] {
+		// web is a list, one column, printed in an object's place.
+		if obj, _, nested := strings.Cut(col, "."); (nested || col == "web") && !seen[obj] {
 			objects = append(objects, obj)
 			seen[obj] = true
 		}

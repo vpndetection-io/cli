@@ -541,6 +541,76 @@ func TestCSVReportsAnUnansweredAddressOnStandardError(t *testing.T) {
 	}
 }
 
+// A field asked for with --field that the plan does not include is named on standard error, once a run,
+// and standard output stays as it was. From the cache, it also says how to ask again.
+func TestASelectedFieldThePlanLacksIsNamed(t *testing.T) {
+	api := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "application/json")
+		if r.Method == http.MethodPost {
+			w.WriteHeader(http.StatusPaymentRequired)
+			_, _ = fmt.Fprint(w, `{"error":"POST /batch needs a paid plan"}`)
+			return
+		}
+		ip := strings.TrimPrefix(r.URL.Path, "/")
+		answer := map[string]any{"ip": ip, "is_vpn": false, "is_tor": false, "tor": map[string]any{}, "is_bogon": false}
+		switch ip {
+		case "9.5.0.9":
+			answer["cap_reached"] = true
+		case "9.5.0.4":
+			answer["hosting"] = map[string]any{}
+		}
+		_ = json.NewEncoder(w).Encode(answer)
+	}))
+	t.Cleanup(api.Close)
+	isolateConfig(t)
+	t.Setenv("VPNDETECTION_API_KEY", "free-key")
+	t.Setenv("VPNDETECTION_SESSION", "")
+	savedConfig, savedBaseURL, savedNoCache := gConfig, fBaseURL, fNoCache
+	t.Cleanup(func() { gConfig, fBaseURL, fNoCache = savedConfig, savedBaseURL, savedNoCache })
+	gConfig, fBaseURL, fNoCache = NewConfig(), api.URL, false
+	gConfig.CacheEnabled = true
+
+	const named = "not on your plan, so left out of the answer: ssh, web (see " + plansURL + ")\n"
+	const cached = "that answer is from the cache; if your plan has changed since, add --nocache\n"
+	for _, c := range []struct {
+		name   string
+		args   []string
+		fields []string
+		stdout string
+		stderr string
+	}{
+		{"two addresses", []string{"9.5.0.1", "9.5.0.2"}, []string{"ssh", "web", "tor"},
+			"{\"tor\":{}}\n{\"tor\":{}}\n", named},
+		{"again, from the cache", []string{"9.5.0.1"}, []string{"ssh", "web"}, "{}\n", named + cached},
+		{"fields it has", []string{"9.5.0.1"}, []string{"tor"}, "{\"tor\":{}}\n", ""},
+		{"a field the first answer cannot tell of", []string{"9.5.0.4", "9.5.0.5"}, []string{"hosting.provider"},
+			"{\"hosting\":{}}\n{}\n", strings.Replace(named, "ssh, web", "hosting.provider", 1)},
+		{"a bogon, which no plan answers", []string{"10.0.0.1"}, []string{"ssh.port"}, "{\"ssh\":{}}\n", ""},
+		// It has the basics alone, whatever the plan.
+		{"a capped answer", []string{"9.5.0.9"}, []string{"ssh"}, "{}\n", ""},
+	} {
+		var out *os.File
+		errs, err := captureFile(t, &os.Stderr, func() error {
+			var lookupErr error
+			out, lookupErr = captureStdout(t, func() error {
+				return runLookup(t.Context(), c.args, lookupOpts{format: lib.FormatJSONL, fields: c.fields})
+			})
+			return lookupErr
+		})
+		if err != nil && c.name != "a capped answer" {
+			t.Errorf("%s: %v", c.name, err)
+		}
+		stdout, _ := io.ReadAll(out)
+		stderr, _ := io.ReadAll(errs)
+		if string(stdout) != c.stdout || string(stderr) != c.stderr {
+			t.Errorf("%s: stdout %q, want %q\nstderr %q, want %q", c.name, stdout, c.stdout, stderr, c.stderr)
+		}
+	}
+	if err := lib.ValidateFields([]string{"web.port"}); err == nil || !strings.Contains(err.Error(), "selected whole as web") {
+		t.Errorf("-f web.port: %v, want it to name web", err)
+	}
+}
+
 // A list file that starts with a byte order mark, as Excel's "CSV UTF-8" export
 // writes one, loses none of its addresses: the first is not the mark glued to it.
 func TestLookupReadsAListAfterAByteOrderMark(t *testing.T) {

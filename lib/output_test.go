@@ -380,9 +380,50 @@ func TestPrettyPrintsTheAgentsVerdict(t *testing.T) {
 		t.Errorf("--show-absent listed user_agent for a lookup that sent no agent:\n%s", got)
 	}
 	got = render(t, FormatPretty, Opts{ShowAbsent: true, AgentSent: true}, freeAnswer)
-	if !strings.Contains(got, "\nuser_agent.verdict ") || !strings.Contains(got, " -\nweb ") {
+	if !strings.Contains(got, "\nuser_agent.verdict ") || !strings.Contains(got, " -\nhostname ") {
 		t.Errorf("--show-absent left out the user_agent a lookup sending an agent was not answered:\n%s", got)
 	}
+}
+
+// Each web server of an address prints as rows of its own, the first as every other service does,
+// in the API's order whatever order they came in, and a field this build does not know after them.
+func TestPrettyPrintsEachWebServerAsRows(t *testing.T) {
+	const two = `{"ip":"192.0.2.1","is_bogon":false,"is_web":true,"hostname":"h",` +
+		`"ssh":{"port":22},"web":[{"zz":"new","server":"nginx","port":80,"tls_ok":false,"title":""},{"port":443}]}`
+	const rows = "web.port      80\nweb.tls_ok    false\nweb.server    nginx\nweb.title     \"\"\nweb.zz        new\n" +
+		"web.2.port    443\n"
+	want := "ip            192.0.2.1\nis_bogon      false\nis_web        true\nssh.port      22\n" + rows +
+		"hostname      h\n"
+	got := render(t, FormatPretty, Opts{}, two)
+	if squeeze(got) != squeeze(want) {
+		t.Errorf("got\n%s\nwant\n%s", got, want)
+	}
+	if got := render(t, FormatPretty, Opts{Fields: []string{"web"}}, two); squeeze(got) != squeeze(rows) {
+		t.Errorf("-f web printed\n%s\nwant\n%s", got, rows)
+	}
+	if got := render(t, FormatPretty, Opts{}, `{"ip":"192.0.2.1","is_web":false,"web":[]}`); !strings.HasSuffix(got, "[]\n") {
+		t.Errorf("an address with no web server printed\n%s\nwant web as []", got)
+	}
+	// Every other format keeps the list as one field.
+	if got := render(t, FormatCSV, Opts{Fields: []string{"web"}}, two); !strings.HasPrefix(got, "web\n\"[{") {
+		t.Errorf("CSV printed %q, want one web column", got)
+	}
+}
+
+// What a looked-up server chose prints with its control characters spelled out: raw, a title could
+// clear the screen, or add a row of its own.
+func TestPrettyPrintsNoControlCharacter(t *testing.T) {
+	got := render(t, FormatPretty, Opts{}, `{"ssh":{"banner":"SSH-2.0-x\u001b[2J"},`+
+		`"web":[{"title":"a\nis_vpn  false\u202e","server":"caf\u00e9 \ud83c\udde6"}]}`)
+	want := "ssh.banner  SSH-2.0-x\\x1b[2J\nweb.server  caf\u00e9 \U0001f1e6\nweb.title   a\\nis_vpn  false\\u202e\n"
+	if got != want {
+		t.Errorf("got\n%q\nwant\n%q", got, want)
+	}
+}
+
+// squeeze is s with each run of spaces as one.
+func squeeze(s string) string {
+	return regexp.MustCompile(` +`).ReplaceAllString(s, " ")
 }
 
 // --show-absent prints a detail object that arrived empty as {}, as the block

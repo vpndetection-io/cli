@@ -110,6 +110,8 @@ func (c *Client) HasKey() bool { return c.key != "" }
 type Answer struct {
 	Result *vpndetection.Result
 	Err    error
+	// Cached says it came from the disk cache, so an earlier plan may be behind it.
+	Cached bool
 }
 
 // capped is the answer a capped lookup raised quota_exceeded for, or nil. The

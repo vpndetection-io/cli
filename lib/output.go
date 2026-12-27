@@ -5,7 +5,10 @@ import (
 	"encoding/json"
 	"fmt"
 	"io"
+	"slices"
+	"strconv"
 	"strings"
+	"unicode"
 
 	"github.com/fatih/color"
 	"gopkg.in/yaml.v3"
@@ -367,15 +370,14 @@ func WritePretty(w io.Writer, rec Record, opts Opts) error {
 		fields = rec.All(opts.AgentSent)
 	}
 
+	rows := rowsOf(rec, fields)
 	width := 0
-	for _, f := range fields {
-		if len(f) > width {
-			width = len(f)
-		}
+	for _, r := range rows {
+		width = max(width, len(r.name))
 	}
 
-	for _, f := range fields {
-		cell := rec[f]
+	for _, r := range rows {
+		cell := r.cell
 		text := cell.Text
 		if !cell.Present {
 			if !opts.ShowAbsent && len(opts.Fields) == 0 {
@@ -390,6 +392,8 @@ func WritePretty(w io.Writer, rec Record, opts Opts) error {
 		case cell.EmptyObject:
 			// A present-but-empty detail object says its flag is false.
 			rendered = faint.Sprint("{}")
+		case text != printable(text):
+			rendered = value.Sprint(printable(text))
 		case text == "":
 			// A present empty string, as the provider of a range the dataset
 			// attributes to nobody, is not an empty object.
@@ -397,7 +401,7 @@ func WritePretty(w io.Writer, rec Record, opts Opts) error {
 		case !cell.Present:
 			rendered = faint.Sprint(text)
 		}
-		if _, err := fmt.Fprintf(w, "%s  %s\n", name.Sprintf("%-*s", width, f), rendered); err != nil {
+		if _, err := fmt.Fprintf(w, "%s  %s\n", name.Sprintf("%-*s", width, r.name), rendered); err != nil {
 			return err
 		}
 	}
@@ -409,4 +413,72 @@ func WritePretty(w io.Writer, rec Record, opts Opts) error {
 	// the absent-versus-false rule is stated once in the README rather than on
 	// every line of output.
 	return nil
+}
+
+// printable is text with every control character spelled out, as \n or \x1b. A
+// banner, a page's title and a certificate's names are whatever the looked-up
+// server sends, so raw they could drive the terminal, or forge a row.
+func printable(text string) string {
+	hidden := func(r rune) bool { return unicode.IsControl(r) || unicode.Is(unicode.Bidi_Control, r) }
+	if !strings.ContainsFunc(text, hidden) {
+		return text
+	}
+	var b strings.Builder
+	for _, r := range text {
+		if hidden(r) {
+			b.WriteString(strings.Trim(strconv.QuoteRune(r), "'"))
+			continue
+		}
+		b.WriteRune(r)
+	}
+	return b.String()
+}
+
+// row is one line of the readable block.
+type row struct {
+	name string
+	cell Cell
+}
+
+// rowsOf is the readable block's lines for fields: one each, but web, a list,
+// gets one for each field of each server. The first server's are named web.port
+// and the second's web.2.port, so a lone one reads as every other service does.
+func rowsOf(rec Record, fields []string) []row {
+	rows := make([]row, 0, len(fields))
+	for _, f := range fields {
+		if f != "web" || len(rec[f].Entries) == 0 {
+			rows = append(rows, row{f, rec[f]})
+			continue
+		}
+		for i, entry := range rec[f].Entries {
+			prefix := f + "."
+			if i > 0 {
+				prefix = fmt.Sprintf("%s.%d.", f, i+1)
+			}
+			cells := make(Record, len(entry))
+			walk(cells, "", entry)
+			for _, name := range entryFields(WebFields, cells) {
+				rows = append(rows, row{prefix + name, cells[name]})
+			}
+		}
+	}
+	return rows
+}
+
+// entryFields is what one entry carries, in order, then any field the API grew
+// since this build.
+func entryFields(order []string, entry Record) []string {
+	var known, extra []string
+	for _, name := range order {
+		if entry[name].Present {
+			known = append(known, name)
+		}
+	}
+	for name := range entry {
+		if !slices.Contains(order, name) {
+			extra = append(extra, name)
+		}
+	}
+	slices.Sort(extra)
+	return append(known, extra...)
 }
