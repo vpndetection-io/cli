@@ -267,7 +267,6 @@ func dbDownloads(ctx context.Context, db *vpndetection.DatabaseAPI, limit int, a
 // The database calls a download makes, which *vpndetection.DatabaseAPI answers and a test can stand in for.
 type databaseFiles interface {
 	Download(ctx context.Context, id string, format vpndetection.Format, dst io.Writer) (int64, error)
-	DownloadFile(ctx context.Context, id string, format vpndetection.Format, path string) (int64, error)
 	Checksums(ctx context.Context, id string, format vpndetection.Format) (*vpndetection.Checksums, error)
 }
 
@@ -300,74 +299,136 @@ func dbDownload(
 		sums, sumsErr = db.Checksums(ctx, id, f)
 	}
 
-	fmt.Fprintf(os.Stderr, "downloading %s (%s) to %s...\n", id, format, out)
-	if sums != nil && sums.SHA256 != "" {
-		return dbDownloadVerified(ctx, db, id, f, out, sums.SHA256)
-	}
-	n, err := db.DownloadFile(ctx, id, f, out)
-	if err != nil {
-		return explainDatabase(err)
-	}
-	fmt.Fprintf(os.Stderr, "%s written\n", humanBytes(n))
-
-	if noVerify {
-		return nil
-	}
-	if sumsErr != nil {
-		// The file is on disk and intact as far as we know; failing the command
-		// over an unavailable checksum would throw away a good download.
-		fmt.Fprintf(os.Stderr, "warn: could not fetch checksums to verify: %v\n", explainDatabase(sumsErr))
-		return nil
-	}
-	fmt.Fprintln(os.Stderr, "warn: no sha256 published for this file; not verified")
-	return nil
-}
-
-// dbDownloadVerified puts a download at out only once its digest matches, so a
-// bad one never replaces the good file already there. It waits in the same
-// directory, where a rename is atomic, under one fixed name, so a run killed
-// part way leaves a file the next run overwrites rather than one more each time.
-func dbDownloadVerified(
-	ctx context.Context, db databaseFiles,
-	id string, f vpndetection.Format, out, want string,
-) error {
-	unchecked := out + ".unchecked"
-	n, err := db.DownloadFile(ctx, id, f, unchecked)
-	if err != nil {
-		return explainDatabase(err)
-	}
-	got, err := sha256File(unchecked)
+	file, err := openUnchecked(out)
 	if err != nil {
 		return err
 	}
-	if got != want {
-		// A build published between the checksum and the download's start: the checksum now names it.
-		again, err := db.Checksums(ctx, id, f)
-		if err != nil {
-			// Not known to be bad, so not thrown away: it can be a multi-gigabyte file.
-			return fmt.Errorf(
-				"the download does not match the checksum taken before it, and asking for the checksum again failed: "+
-					"%w\nit is kept unchecked at %s, and nothing was written to %s",
-				explainDatabase(err), unchecked, out)
-		}
-		if again.SHA256 == "" {
-			return fmt.Errorf(
-				"the download does not match the checksum taken before it, and none is published for it now\n"+
-					"it is kept unchecked at %s, and nothing was written to %s", unchecked, out)
-		}
-		if again.SHA256 != got {
-			_ = os.Remove(unchecked)
-			return fmt.Errorf(
-				"checksum mismatch: got %s, expected %s\nthe download was deleted, and nothing was written to %s",
-				got, want, out)
+	defer file.Close()
+
+	fmt.Fprintf(os.Stderr, "downloading %s (%s) to %s...\n", id, format, out)
+	n, err := fetchInto(ctx, db, id, f, file)
+	if err != nil {
+		return explainDatabase(err)
+	}
+	verified := sums != nil && sums.SHA256 != ""
+	if verified {
+		if err := check(ctx, db, id, f, out, file, sums.SHA256); err != nil {
+			return err
 		}
 	}
-	if err := os.Rename(unchecked, out); err != nil {
-		return fmt.Errorf("the download is verified, but could not be moved into place: %w\nit is at %s",
-			err, unchecked)
+	if err := moveLocked(file, out); err != nil {
+		return fmt.Errorf("the download is complete, but could not be moved into place: %w\nit is at %s",
+			err, file.Name())
 	}
 	fmt.Fprintf(os.Stderr, "%s written\n", humanBytes(n))
-	fmt.Fprintln(os.Stderr, "sha256 verified")
+
+	switch {
+	case verified:
+		fmt.Fprintln(os.Stderr, "sha256 verified")
+	case noVerify:
+	case sumsErr != nil:
+		// The file is on disk and intact as far as we know; failing the command
+		// over an unavailable checksum would throw away a good download.
+		fmt.Fprintf(os.Stderr, "warn: could not fetch checksums to verify: %v\n", explainDatabase(sumsErr))
+	default:
+		fmt.Fprintln(os.Stderr, "warn: no sha256 published for this file; not verified")
+	}
+	return nil
+}
+
+// openUnchecked opens the file a download to out waits in until it is checked,
+// and locks it, so that a second run downloading to the same out is refused
+// rather than writing over this one's bytes between their check and their move.
+// It is beside out, where a rename is atomic, under one fixed name, so a run
+// killed part way leaves a file the next run overwrites rather than one more
+// each time, and its lock goes with it.
+func openUnchecked(out string) (*os.File, error) {
+	path := out + ".unchecked"
+	for range 100 {
+		file, err := os.OpenFile(path, os.O_CREATE|os.O_RDWR, 0o666)
+		if err != nil {
+			return nil, err
+		}
+		locked, err := tryLock(file)
+		if err == nil && !locked {
+			_ = file.Close()
+			return nil, fmt.Errorf("another download to %s is still running; wait for it, or name another file", out)
+		}
+		// An error is a file system that has no locks, as some network ones,
+		// where a download works as it would alone.
+		if stillAt(file, path) {
+			return file, nil
+		}
+		// The run that held it moved or removed it between the open and the lock.
+		_ = file.Close()
+	}
+	return nil, fmt.Errorf("other downloads to %s keep taking %s; name another file", out, path)
+}
+
+func stillAt(file *os.File, path string) bool {
+	opened, err := file.Stat()
+	if err != nil {
+		return false
+	}
+	named, err := os.Stat(path)
+	return err == nil && os.SameFile(opened, named)
+}
+
+// fetchInto downloads into file and returns the size. A download that fails
+// leaves nothing, but one that never started leaves what an earlier run kept
+// there.
+func fetchInto(
+	ctx context.Context, db databaseFiles, id string, f vpndetection.Format, file *os.File,
+) (int64, error) {
+	kept, err := file.Stat()
+	if err != nil {
+		return 0, err
+	}
+	n, err := db.Download(ctx, id, f, file)
+	if err == nil {
+		// What an earlier run left can be longer.
+		err = file.Truncate(n)
+	}
+	if err == nil {
+		// A disk that filled up can say so only here.
+		err = file.Sync()
+	}
+	if err != nil {
+		if n > 0 || kept.Size() == 0 {
+			removeLocked(file)
+		}
+	}
+	return n, err
+}
+
+// check refuses a file whose digest is not want, taken before its download.
+func check(
+	ctx context.Context, db databaseFiles,
+	id string, f vpndetection.Format, out string, file *os.File, want string,
+) error {
+	got, err := sha256Of(file)
+	if err != nil || got == want {
+		return err
+	}
+	// A build published between the checksum and the download's start: the checksum now names it.
+	again, err := db.Checksums(ctx, id, f)
+	switch {
+	case err != nil:
+		// Not known to be bad, so not thrown away: it can be a multi-gigabyte file.
+		return fmt.Errorf(
+			"the download does not match the checksum taken before it, and asking for the checksum again failed: "+
+				"%w\nit is kept unchecked at %s, and nothing was written to %s",
+			explainDatabase(err), file.Name(), out)
+	case again.SHA256 == "":
+		return fmt.Errorf(
+			"the download does not match the checksum taken before it, and none is published for it now\n"+
+				"it is kept unchecked at %s, and nothing was written to %s", file.Name(), out)
+	case again.SHA256 != got:
+		removeLocked(file)
+		return fmt.Errorf(
+			"checksum mismatch: got %s, expected %s\nthe download was deleted, and nothing was written to %s",
+			got, want, out)
+	}
 	return nil
 }
 
@@ -379,15 +440,13 @@ func extensionFor(f vpndetection.Format) string {
 	return "csv.gz"
 }
 
-// sha256File digests a file without holding it in memory.
-func sha256File(path string) (string, error) {
-	f, err := os.Open(path)
-	if err != nil {
+// sha256Of digests a file from its start, without holding it in memory.
+func sha256Of(file *os.File) (string, error) {
+	if _, err := file.Seek(0, io.SeekStart); err != nil {
 		return "", err
 	}
-	defer f.Close()
 	h := sha256.New()
-	if _, err := io.Copy(h, f); err != nil {
+	if _, err := io.Copy(h, file); err != nil {
 		return "", err
 	}
 	return hex.EncodeToString(h.Sum(nil)), nil

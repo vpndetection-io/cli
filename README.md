@@ -189,7 +189,7 @@ vpndetection db download tor_ip_v1 --format mmdb tor.mmdb
 
 That puts the Tor nodes we know of in one file, for a server that shouldn't ask us about each visitor. Without `--format mmdb` you get a gzipped CSV. Tor IP, Relay IP and Relay Provider are open to every organization under [CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/). `vpndetection db list` prints the rest and which of them you're licensed for, and [an evaluation](https://vpndetection.io/contact?purpose=evaluation&subject=Evaluation+license&utm_source=readme&utm_medium=referral&utm_campaign=cli) gets you one to try. The key needs the **Download databases** permission, which the console's first key has.
 
-The new file takes the old one's place only once it's complete and matches our SHA-256, so a night that goes wrong leaves you with yesterday's. (When the checksum itself can't be fetched, the command warns you and puts the file in place unchecked. When the file doesn't match and we can't be asked again, it waits beside the old one as `tor.mmdb.unchecked`.) [The two lines of cron](https://docs.vpndetection.io/get-started/databases?utm_source=readme&utm_medium=referral&utm_campaign=cli#replace-them-every-night) for that are written out in our docs. `db metadata` says what's in a file, `db downloads` lists what your organization fetched lately, refusals too, and `db url` prints a link for `curl`.
+The new file takes the old one's place only once it's complete and matches our SHA-256, so a night that goes wrong leaves you with yesterday's. (When the checksum itself can't be fetched, the command warns you and puts the file in place unchecked. When the file doesn't match and we can't be asked again, it waits beside the old one as `tor.mmdb.unchecked`. A second download to the same file is refused while the first is still running.) [The two lines of cron](https://docs.vpndetection.io/get-started/databases?utm_source=readme&utm_medium=referral&utm_campaign=cli#replace-them-every-night) for that are written out in our docs. `db metadata` says what's in a file, `db downloads` lists what your organization fetched lately, refusals too, and `db url` prints a link for `curl`.
 
 ## Change what it does by default
 
@@ -216,9 +216,10 @@ $ vpndetection 192.42.116.16 23.129.64.131 --csv -f ip,is_tor,is_hosting
 ip,is_tor,is_hosting
 192.42.116.16,true,
 23.129.64.131,true,
+not on your plan, so left out of the answer: is_hosting (see https://docs.vpndetection.io/get-started/plans-and-fields)
 ```
 
-Both are Tor nodes, and this free key doesn't say whether they are servers. [Which plan answers what](https://docs.vpndetection.io/get-started/plans-and-fields?utm_source=readme&utm_medium=referral&utm_campaign=cli) is in our docs.
+Both are Tor nodes, and this free key doesn't say whether they are servers. The last line goes to standard error, so a file you write the answers to holds none of it. [Which plan answers what](https://docs.vpndetection.io/get-started/plans-and-fields?utm_source=readme&utm_medium=referral&utm_campaign=cli) is in our docs.
 
 ## Other Libraries
 

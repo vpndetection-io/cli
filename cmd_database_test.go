@@ -1,6 +1,7 @@
 package main
 
 import (
+	"bytes"
 	"context"
 	"crypto/sha256"
 	"encoding/hex"
@@ -8,7 +9,10 @@ import (
 	"io"
 	"os"
 	"path/filepath"
+	"runtime"
 	"strings"
+	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -50,28 +54,26 @@ func TestLicenseTerm(t *testing.T) {
 }
 
 // A database API whose live build moves on cue: Checksums answers sums[0] until published, then sums[1], and
-// DownloadFile writes file, then runs onDownload, as a build published during the transfer would. Once refused
-// is set, Checksums fails with it.
+// Download writes file, then runs onDownload, as a build published during the transfer would. Once refused
+// is set, Checksums fails with it, and Download with failed, once file is written.
 type fakeFiles struct {
 	file       []byte
 	sums       []string
 	published  bool
 	refused    error
+	failed     error
 	onDownload func(f *fakeFiles)
 }
 
-func (f *fakeFiles) Download(context.Context, string, vpndetection.Format, io.Writer) (int64, error) {
-	return 0, nil
-}
-
-func (f *fakeFiles) DownloadFile(_ context.Context, _ string, _ vpndetection.Format, path string) (int64, error) {
-	if err := os.WriteFile(path, f.file, 0o644); err != nil {
-		return 0, err
+func (f *fakeFiles) Download(_ context.Context, _ string, _ vpndetection.Format, dst io.Writer) (int64, error) {
+	n, err := dst.Write(f.file)
+	if err == nil {
+		err = f.failed
 	}
 	if f.onDownload != nil {
 		f.onDownload(f)
 	}
-	return int64(len(f.file)), nil
+	return int64(n), err
 }
 
 func (f *fakeFiles) Checksums(context.Context, string, vpndetection.Format) (*vpndetection.Checksums, error) {
@@ -166,6 +168,91 @@ func TestDownloadIsKeptWhenAskingAgainSaysNothing(t *testing.T) {
 				t.Errorf("%s: %s holds %q (%v), want %q", reason, path, got, err, want)
 			}
 		}
+	}
+}
+
+// Two runs downloading to one file, a nightly job's and one started by hand: the second is refused, whether or
+// not either checks its file, and the first is what it would be alone.
+func TestDownloadIsRefusedWhileAnotherWritesTheFile(t *testing.T) {
+	for _, noVerify := range []bool{false, true} {
+		a := []byte("build a")
+		out := filepath.Join(t.TempDir(), "x.csv.gz")
+		other := &fakeFiles{file: []byte("cut sho"), sums: []string{sum256(a)}}
+		f := &fakeFiles{file: a, sums: []string{sum256(a)}, onDownload: func(*fakeFiles) {
+			for _, unchecked := range []bool{false, true} {
+				err := dbDownload(context.Background(), other, "x_v1", "csvgz", out, false, unchecked)
+				if err == nil || !strings.Contains(err.Error(), "another download to "+out) {
+					t.Errorf("the second run ended with %v, want it refused", err)
+				}
+			}
+		}}
+		if err := dbDownload(context.Background(), f, "x_v1", "csvgz", out, false, noVerify); err != nil {
+			t.Fatal(err)
+		}
+		holdsOnly(t, filepath.Dir(out), "x.csv.gz", a)
+	}
+}
+
+// Many runs at once, each with a file of its own: whichever finish, the file in place is one run's whole.
+func TestDownloadsAtOnceNeverMixTheirBytes(t *testing.T) {
+	out := filepath.Join(t.TempDir(), "x.csv.gz")
+	var done atomic.Int64
+	var wg sync.WaitGroup
+	for i := range 8 {
+		wg.Go(func() {
+			own := bytes.Repeat([]byte{byte('a' + i)}, 1000*(i+1))
+			for range 25 {
+				f := &fakeFiles{file: own, sums: []string{sum256(own)}}
+				err := dbDownload(context.Background(), f, "x_v1", "csvgz", out, false, false)
+				if err == nil {
+					done.Add(1)
+				} else if runtime.GOOS != "windows" && !strings.Contains(err.Error(), "ther download") {
+					t.Error(err)
+				}
+				if got, err := os.ReadFile(out); err == nil && len(got) != 1000*int(got[0]-'a'+1) {
+					t.Errorf("%d bytes of %q in place, want one run's whole file", len(got), got[0])
+				}
+			}
+		})
+	}
+	wg.Wait()
+	if done.Load() == 0 {
+		t.Error("no download finished")
+	}
+}
+
+// A download that breaks off leaves the old file alone and nothing beside it. One refused before its first
+// byte leaves the file an earlier run kept unchecked, too.
+func TestAFailedDownloadLeavesTheOldFile(t *testing.T) {
+	a := []byte("build a")
+	for _, noVerify := range []bool{false, true} {
+		out := filepath.Join(t.TempDir(), "x.csv.gz")
+		if err := os.WriteFile(out, a, 0o644); err != nil {
+			t.Fatal(err)
+		}
+		for _, file := range []string{"cut sho", ""} {
+			f := &fakeFiles{file: []byte(file), sums: []string{sum256(a)}, failed: errors.New("connection reset")}
+			if err := dbDownload(context.Background(), f, "x_v1", "csvgz", out, false, noVerify); err == nil {
+				t.Error("a failed download passed")
+			}
+			holdsOnly(t, filepath.Dir(out), "x.csv.gz", a)
+		}
+
+		if err := os.WriteFile(out+".unchecked", []byte("kept, and longer"), 0o644); err != nil {
+			t.Fatal(err)
+		}
+		f := &fakeFiles{sums: []string{sum256(a)}, failed: errors.New("connection refused")}
+		_ = dbDownload(context.Background(), f, "x_v1", "csvgz", out, false, noVerify)
+		if got, err := os.ReadFile(out + ".unchecked"); err != nil || string(got) != "kept, and longer" {
+			t.Errorf("the kept file holds %q (%v) after a refused download", got, err)
+		}
+		// The next good one takes its place, whole.
+		b := []byte("build b")
+		f = &fakeFiles{file: b, sums: []string{sum256(b)}}
+		if err := dbDownload(context.Background(), f, "x_v1", "csvgz", out, false, noVerify); err != nil {
+			t.Fatal(err)
+		}
+		holdsOnly(t, filepath.Dir(out), "x.csv.gz", b)
 	}
 }
 
