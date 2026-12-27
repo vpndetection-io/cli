@@ -5,6 +5,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"testing"
 
@@ -159,6 +160,9 @@ func completeLine(t *testing.T, line string) string {
 // The snap's binary lives at a path that goes with its revision, and its home is not the user's: the line it
 // prints names the command instead, and it says it cannot install one.
 func TestCompletionFromTheSnap(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("snaps are Linux alone")
+	}
 	isolateConfig(t)
 	self, err := os.Executable()
 	if err != nil {

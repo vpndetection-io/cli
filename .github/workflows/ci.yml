@@ -47,8 +47,8 @@ jobs:
           done
 
   # A Mac keeps a user's settings in another place than Linux does, and MacPorts
-  # runs these tests on one. Windows locks files its own way, and renames none
-  # that is open. On the go.mod floor, so there is no pin to move.
+  # runs these tests on one. Windows locks and renames files its own way. On the
+  # go.mod floor, so there is no pin to move.
   systems:
     runs-on: ${{ matrix.os }}
     strategy:

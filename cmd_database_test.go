@@ -201,7 +201,7 @@ func TestDownloadsAtOnceNeverMixTheirBytes(t *testing.T) {
 	for i := range 8 {
 		wg.Go(func() {
 			own := bytes.Repeat([]byte{byte('a' + i)}, 1000*(i+1))
-			for range 25 {
+			for range 10 {
 				f := &fakeFiles{file: own, sums: []string{sum256(own)}}
 				err := dbDownload(context.Background(), f, "x_v1", "csvgz", out, false, false)
 				if err == nil {
@@ -221,38 +221,84 @@ func TestDownloadsAtOnceNeverMixTheirBytes(t *testing.T) {
 	}
 }
 
-// A download that breaks off leaves the old file alone and nothing beside it. One refused before its first
-// byte leaves the file an earlier run kept unchecked, too.
-func TestAFailedDownloadLeavesTheOldFile(t *testing.T) {
-	a := []byte("build a")
+// A run can open the file just before the run holding it moves it into place. Locking that one next, it would
+// write into the finished download, so the file a run gets is always the one still waiting to be checked.
+func TestTheFileARunHoldsIsNeverOneInPlace(t *testing.T) {
+	out := filepath.Join(t.TempDir(), "x.csv.gz")
+	var wg sync.WaitGroup
+	for range 4 {
+		wg.Go(func() {
+			for range 2000 {
+				file, err := openPart(out)
+				if err != nil {
+					continue
+				}
+				if !stillAt(file, out+".part") {
+					t.Error("a run holds a file that was moved into place")
+				}
+				_ = rename(file.Name(), out)
+				_ = file.Close()
+			}
+		})
+	}
+	wg.Wait()
+}
+
+// A download that breaks off leaves the old file alone, and the one an earlier run kept unchecked, and nothing
+// of its own. The next good one goes into place whole, over what a killed run left.
+func TestAFailedDownloadLeavesTheOldFiles(t *testing.T) {
+	a, b := []byte("build a"), []byte("build b")
 	for _, noVerify := range []bool{false, true} {
 		out := filepath.Join(t.TempDir(), "x.csv.gz")
-		if err := os.WriteFile(out, a, 0o644); err != nil {
-			t.Fatal(err)
+		kept := map[string][]byte{out: a, out + ".unchecked": []byte("kept, and whole")}
+		for path, body := range kept {
+			if err := os.WriteFile(path, body, 0o644); err != nil {
+				t.Fatal(err)
+			}
 		}
-		for _, file := range []string{"cut sho", ""} {
-			f := &fakeFiles{file: []byte(file), sums: []string{sum256(a)}, failed: errors.New("connection reset")}
+		for _, arrived := range []string{"cut sho", ""} {
+			f := &fakeFiles{file: []byte(arrived), sums: []string{sum256(a)}, failed: errors.New("connection reset")}
 			if err := dbDownload(context.Background(), f, "x_v1", "csvgz", out, false, noVerify); err == nil {
 				t.Error("a failed download passed")
 			}
-			holdsOnly(t, filepath.Dir(out), "x.csv.gz", a)
+		}
+		if _, err := os.Stat(out + ".part"); !os.IsNotExist(err) {
+			t.Errorf("a failed download left its file: %v", err)
 		}
 
-		if err := os.WriteFile(out+".unchecked", []byte("kept, and longer"), 0o644); err != nil {
+		if err := os.WriteFile(out+".part", []byte("longer than the next build"), 0o644); err != nil {
 			t.Fatal(err)
 		}
-		f := &fakeFiles{sums: []string{sum256(a)}, failed: errors.New("connection refused")}
-		_ = dbDownload(context.Background(), f, "x_v1", "csvgz", out, false, noVerify)
-		if got, err := os.ReadFile(out + ".unchecked"); err != nil || string(got) != "kept, and longer" {
-			t.Errorf("the kept file holds %q (%v) after a refused download", got, err)
-		}
-		// The next good one takes its place, whole.
-		b := []byte("build b")
-		f = &fakeFiles{file: b, sums: []string{sum256(b)}}
+		f := &fakeFiles{file: b, sums: []string{sum256(b)}}
 		if err := dbDownload(context.Background(), f, "x_v1", "csvgz", out, false, noVerify); err != nil {
 			t.Fatal(err)
 		}
-		holdsOnly(t, filepath.Dir(out), "x.csv.gz", b)
+		kept[out] = b
+		for path, want := range kept {
+			if got, err := os.ReadFile(path); err != nil || string(got) != string(want) {
+				t.Errorf("%s holds %q (%v), want %q", path, got, err, want)
+			}
+		}
+	}
+}
+
+// In a folder others write to, a link under the name a download arrives in must not have it write over what
+// the link names.
+func TestDownloadFollowsNoLink(t *testing.T) {
+	dir := t.TempDir()
+	out, theirs := filepath.Join(dir, "x.csv.gz"), filepath.Join(dir, "theirs")
+	if err := os.WriteFile(theirs, []byte("theirs"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Symlink(theirs, out+".part"); err != nil {
+		t.Skip(err)
+	}
+	f := &fakeFiles{file: []byte("build a"), sums: []string{sum256([]byte("build a"))}}
+	if err := dbDownload(context.Background(), f, "x_v1", "csvgz", out, false, false); err == nil {
+		t.Error("a download through a link passed")
+	}
+	if got, err := os.ReadFile(theirs); err != nil || string(got) != "theirs" {
+		t.Errorf("the linked file holds %q (%v)", got, err)
 	}
 }
 

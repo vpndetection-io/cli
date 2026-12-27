@@ -188,6 +188,9 @@ func TestConfigFilePermissions(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	if runtime.GOOS == "windows" {
+		t.Skip("Windows has no such permissions: a user's folder is theirs alone")
+	}
 	if perm := st.Mode().Perm(); perm != 0o600 {
 		t.Errorf("config file is %o, want 600", perm)
 	}

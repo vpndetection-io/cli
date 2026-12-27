@@ -421,6 +421,16 @@ func TestPrettyPrintsNoControlCharacter(t *testing.T) {
 	}
 }
 
+// CSV does so only for a terminal: a file or a pipe gets the cell as it was answered.
+func TestCSVPrintsNoControlCharacterToATerminal(t *testing.T) {
+	const banner = `{"ssh":{"banner":"x\u001b[2J"}}`
+	for terminal, want := range map[bool]string{true: "ssh.banner\nx\\x1b[2J\n", false: "ssh.banner\nx\x1b[2J\n"} {
+		if got := render(t, FormatCSV, Opts{Fields: []string{"ssh.banner"}, Terminal: terminal}, banner); got != want {
+			t.Errorf("terminal %v: got %q, want %q", terminal, got, want)
+		}
+	}
+}
+
 // squeeze is s with each run of spaces as one.
 func squeeze(s string) string {
 	return regexp.MustCompile(` +`).ReplaceAllString(s, " ")

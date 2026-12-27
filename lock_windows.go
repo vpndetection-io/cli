@@ -3,6 +3,7 @@ package main
 import (
 	"errors"
 	"os"
+	"time"
 
 	"golang.org/x/sys/windows"
 )
@@ -19,18 +20,33 @@ func tryLock(file *os.File) (bool, error) {
 	return err == nil, err
 }
 
-// moveLocked puts file at out, closing it first, since Windows renames no open
-// file. A run that opens it in between makes the rename fail, never succeed on
-// that run's bytes, since that run has it open.
-func moveLocked(file *os.File, out string) error {
-	if err := file.Close(); err != nil {
-		return err
+// openShared opens path to read and write, creating it where there is none, and
+// lets it be renamed or removed while it is open, which a file os.OpenFile
+// opens here refuses.
+func openShared(path string) (*os.File, error) {
+	name, err := windows.UTF16PtrFromString(path)
+	if err != nil {
+		return nil, &os.PathError{Op: "open", Path: path, Err: err}
 	}
-	return os.Rename(file.Name(), out)
+	handle, err := windows.CreateFile(name, windows.GENERIC_READ|windows.GENERIC_WRITE,
+		windows.FILE_SHARE_READ|windows.FILE_SHARE_WRITE|windows.FILE_SHARE_DELETE, nil,
+		windows.OPEN_ALWAYS, windows.FILE_ATTRIBUTE_NORMAL, 0)
+	if err != nil {
+		return nil, &os.PathError{Op: "open", Path: path, Err: err}
+	}
+	return os.NewFile(uintptr(handle), path), nil
 }
 
-// removeLocked removes file, closing it first, since Windows removes no open file.
-func removeLocked(file *os.File) {
-	_ = file.Close()
-	_ = os.Remove(file.Name())
+// rename is os.Rename, tried for two seconds: Windows refuses it while another
+// process, a virus scanner or this command run twice, has either file open.
+func rename(from, to string) error {
+	var err error
+	for range 40 {
+		err = os.Rename(from, to)
+		if !errors.Is(err, windows.ERROR_ACCESS_DENIED) && !errors.Is(err, windows.ERROR_SHARING_VIOLATION) {
+			return err
+		}
+		time.Sleep(50 * time.Millisecond)
+	}
+	return err
 }

@@ -57,6 +57,9 @@ type Opts struct {
 	AgentSent bool
 	// Color enables ANSI color in the pretty format.
 	Color bool
+	// Terminal says a person reads the output in one, so CSV spells control characters out too, as the
+	// pretty format always does. A file or a pipe gets each cell as it was answered.
+	Terminal bool
 	// Errors receives each address's failure where the format has no place for it: CSV, whose
 	// columns hold none. Nil drops it.
 	Errors io.Writer
@@ -231,6 +234,9 @@ func (c *csvWriter) Write(_ string, v any) error {
 		// That distinction is the only way CSV can carry "not in your plan"
 		// apart from "checked, and no".
 		row[i] = rec[col].Text
+		if c.opts.Terminal {
+			row[i] = printable(row[i])
+		}
 	}
 	return c.w.Write(row)
 }

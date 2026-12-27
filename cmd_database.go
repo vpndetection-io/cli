@@ -299,7 +299,7 @@ func dbDownload(
 		sums, sumsErr = db.Checksums(ctx, id, f)
 	}
 
-	file, err := openUnchecked(out)
+	file, err := openPart(out)
 	if err != nil {
 		return err
 	}
@@ -316,7 +316,8 @@ func dbDownload(
 			return err
 		}
 	}
-	if err := moveLocked(file, out); err != nil {
+	// Still locked: once it is not, another run could write into it before it is moved.
+	if err := rename(file.Name(), out); err != nil {
 		return fmt.Errorf("the download is complete, but could not be moved into place: %w\nit is at %s",
 			err, file.Name())
 	}
@@ -336,16 +337,16 @@ func dbDownload(
 	return nil
 }
 
-// openUnchecked opens the file a download to out waits in until it is checked,
-// and locks it, so that a second run downloading to the same out is refused
-// rather than writing over this one's bytes between their check and their move.
-// It is beside out, where a rename is atomic, under one fixed name, so a run
-// killed part way leaves a file the next run overwrites rather than one more
-// each time, and its lock goes with it.
-func openUnchecked(out string) (*os.File, error) {
-	path := out + ".unchecked"
+// openPart opens the file a download to out arrives in, and locks it, so that a
+// second run downloading to the same out is refused rather than writing over
+// this one's bytes between their check and their move. It is beside out, where a
+// rename is atomic, under one fixed name, so a run killed part way leaves a file
+// the next run overwrites rather than one more each time, and its lock goes
+// with it.
+func openPart(out string) (*os.File, error) {
+	path := out + ".part"
 	for range 100 {
-		file, err := os.OpenFile(path, os.O_CREATE|os.O_RDWR, 0o666)
+		file, err := openShared(path)
 		if err != nil {
 			return nil, err
 		}
@@ -362,41 +363,37 @@ func openUnchecked(out string) (*os.File, error) {
 		// The run that held it moved or removed it between the open and the lock.
 		_ = file.Close()
 	}
-	return nil, fmt.Errorf("other downloads to %s keep taking %s; name another file", out, path)
+	return nil, fmt.Errorf("%s is a link, or other downloads keep taking it; remove it, or name another file", path)
 }
 
+// stillAt reports whether path names file itself, which a link to it does not:
+// one left in a shared folder would have the download write over what it names.
 func stillAt(file *os.File, path string) bool {
 	opened, err := file.Stat()
 	if err != nil {
 		return false
 	}
-	named, err := os.Stat(path)
+	named, err := os.Lstat(path)
 	return err == nil && os.SameFile(opened, named)
 }
 
 // fetchInto downloads into file and returns the size. A download that fails
-// leaves nothing, but one that never started leaves what an earlier run kept
-// there.
+// leaves nothing.
 func fetchInto(
 	ctx context.Context, db databaseFiles, id string, f vpndetection.Format, file *os.File,
 ) (int64, error) {
-	kept, err := file.Stat()
-	if err != nil {
-		return 0, err
-	}
-	n, err := db.Download(ctx, id, f, file)
+	// What a killed run left.
+	err := file.Truncate(0)
+	var n int64
 	if err == nil {
-		// What an earlier run left can be longer.
-		err = file.Truncate(n)
+		n, err = db.Download(ctx, id, f, file)
 	}
 	if err == nil {
 		// A disk that filled up can say so only here.
 		err = file.Sync()
 	}
 	if err != nil {
-		if n > 0 || kept.Size() == 0 {
-			removeLocked(file)
-		}
+		_ = os.Remove(file.Name())
 	}
 	return n, err
 }
@@ -414,22 +411,31 @@ func check(
 	again, err := db.Checksums(ctx, id, f)
 	switch {
 	case err != nil:
-		// Not known to be bad, so not thrown away: it can be a multi-gigabyte file.
 		return fmt.Errorf(
 			"the download does not match the checksum taken before it, and asking for the checksum again failed: "+
-				"%w\nit is kept unchecked at %s, and nothing was written to %s",
-			explainDatabase(err), file.Name(), out)
+				"%w\n%s", explainDatabase(err), keepUnchecked(file, out))
 	case again.SHA256 == "":
 		return fmt.Errorf(
-			"the download does not match the checksum taken before it, and none is published for it now\n"+
-				"it is kept unchecked at %s, and nothing was written to %s", file.Name(), out)
+			"the download does not match the checksum taken before it, and none is published for it now\n%s",
+			keepUnchecked(file, out))
 	case again.SHA256 != got:
-		removeLocked(file)
+		_ = os.Remove(file.Name())
 		return fmt.Errorf(
 			"checksum mismatch: got %s, expected %s\nthe download was deleted, and nothing was written to %s",
 			got, want, out)
 	}
 	return nil
+}
+
+// keepUnchecked keeps a whole download that is not known to be bad, since it can
+// be a multi-gigabyte file, under a name no later run writes to before it has
+// another to put there, and says where it is.
+func keepUnchecked(file *os.File, out string) string {
+	kept := out + ".unchecked"
+	if err := rename(file.Name(), kept); err != nil {
+		kept = file.Name()
+	}
+	return fmt.Sprintf("it is kept unchecked at %s, and nothing was written to %s", kept, out)
 }
 
 // extensionFor names the file a format produces.

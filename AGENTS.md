@@ -91,8 +91,19 @@ major, dropped `trial_expired` before it. A field the API stopped serving keeps
 its column otherwise, as `retired`: `vpn.method`, gone from sdk-go v6, which
 `TestColumnsAreTheSDKsFields` exempts and the readable block leaves out unless
 `-f` names it alone (`--show-absent` and `-f vpn` skip it, 1.15.2).
+`web` is one column holding a list, whose entries the readable block prints as rows, `web.port` and on, then
+`web.2.port` (2.4.0): `WebFields` orders them, and a test holds it to the SDK's fields.
 `--show-absent` lists `user_agent` only for a lookup that sent an agent (`Opts.AgentSent`):
 without one no plan answers it, so a `-` there would blame the plan.
+
+**What a looked-up server chose never reaches a terminal raw**: `printable` spells
+out the control characters of a banner, a title or a certificate's name in the
+readable block, and in CSV when standard output is a terminal (2.4.0). A field
+with text of such a server's needs nothing more, unless a new format prints it.
+
+**`--field` names what the plan leaves out on standard error** (`leftOutNote`,
+2.4.0), since `{}` reads as an address with nothing there. `LeftOut` exempts a
+field that is missing for another reason; one the API adds joins it there.
 
 **The subcommand is found by scanning, not by `os.Args[1]`**, which reads
 `vpndetection --session work db list` as a lookup of `--session`. `commandArg`
@@ -128,6 +139,13 @@ logout would leave the copy. `completion` knows the snap by `SNAP_NAME`: its hom
   a mismatch asks once more, for a build that went live between the two
   requests. `TestDownloadVerifiesAgainstTheChecksumTakenBeforeIt` holds the
   order.
+- **A download arrives in `<out>.part`, locked from before its first byte until
+  it is moved** (2.4.0): two runs to one file otherwise swap bytes between one's
+  check and its move. After the lock, `stillAt` asks whether the name still means
+  the file that was locked, since the run before may have moved it into place in
+  between. Never close it before the rename, which drops the lock: on Windows
+  `openShared` is what lets an open file be renamed. The lock differs by system
+  (`lock_*.go`), so ci.yml's `systems` job runs the tests on Windows too.
 - **Two Go versions: the BUILD and the FLOOR.** The Dockerfile, `release.yml`,
   and ci.yml's cross and govulncheck legs build on an exact patch, 1.27.5; move
   all four together, since govulncheck judges the Go that ships. A Go patch
@@ -142,7 +160,7 @@ logout would leave the copy. `completion` knows the snap by `SNAP_NAME`: its hom
   1.26 leg.
 - **A test takes its config directory from `isolateConfig`**, never `XDG_CONFIG_HOME` alone, which Go
   reads on Linux only: on a Mac the tests then share, and write, the developer's real settings. ci.yml's
-  `macos` job runs them there.
+  `systems` job runs them there.
 - **`windows/arm` is gone.** Go no longer supports 32-bit Windows on ARM, and
   asking for it fails the whole cross-compile run rather than skipping.
 - **bbolt takes an exclusive lock on the cache file.** A second invocation while
