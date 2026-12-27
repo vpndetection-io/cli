@@ -2,6 +2,22 @@
 
 What each release changed for you, newest first. Each line is a commit's summary, linked to its full description and diff. Releases before 1.3.2 are described by the commits between their tags.
 
+## 2.4.0 - 2026-12-27
+
+### Features
+
+- Print each web server an address runs as rows of its own, `web.port` and on, then `web.2.port`, in place of one long line of JSON ([`e2518ba`](https://github.com/vpndetection-io/cli/commit/e2518ba2a03bce885c20255e2555866fbbf07af4))
+- Say on standard error when your plan does not include a field you pick with --field ([`e2518ba`](https://github.com/vpndetection-io/cli/commit/e2518ba2a03bce885c20255e2555866fbbf07af4))
+
+### Fixes
+
+- Spell out control characters in the readable block, so a looked-up server's title or banner can't drive your terminal ([`e2518ba`](https://github.com/vpndetection-io/cli/commit/e2518ba2a03bce885c20255e2555866fbbf07af4))
+- Do the same for --csv when it prints to a terminal; a file or a pipe gets each cell as it was answered ([`41d859a`](https://github.com/vpndetection-io/cli/commit/41d859a921529e5f1dcb79b9af8c3f8ea01be988))
+- Refuse a second download to a file while the first is running, since one could put the other's bytes in place and call them verified ([`d5e6c7d`](https://github.com/vpndetection-io/cli/commit/d5e6c7dd3446eceb0de2382ce6cb1a4edbed0d33))
+- Keep the file a download left unchecked when the next one fails, and write through no link in a shared folder ([`41d859a`](https://github.com/vpndetection-io/cli/commit/41d859a921529e5f1dcb79b9af8c3f8ea01be988))
+- On Windows, wait for another run that has the settings open instead of failing with "Access is denied" ([`41d859a`](https://github.com/vpndetection-io/cli/commit/41d859a921529e5f1dcb79b9af8c3f8ea01be988))
+- Send your key to no other host, port or scheme when the API's answer is a redirect, and keep a sign-in written into --base-url out of errors ([`de6a8bf`](https://github.com/vpndetection-io/cli/commit/de6a8bf25ac0038de9dd39640abecfca83ece28d))
+
 ## 2.3.1 - 2026-12-26
 
 ### Fixes
