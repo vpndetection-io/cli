@@ -14,8 +14,9 @@ require (
 )
 
 require (
-	github.com/vpndetection-io/sdk-go/v6 v6.5.0
+	github.com/vpndetection-io/sdk-go/v6 v6.5.1
 	golang.org/x/sync v0.25.0
+	golang.org/x/sys v0.51.0
 )
 
 require (
@@ -25,5 +26,4 @@ require (
 	github.com/mattn/go-colorable v0.1.14 // indirect
 	github.com/mattn/go-isatty v0.0.20 // indirect
 	github.com/oapi-codegen/runtime v1.7.0 // indirect
-	golang.org/x/sys v0.51.0 // indirect
 )
