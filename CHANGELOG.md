@@ -15,7 +15,7 @@ What each release changed for you, newest first. Each line is a commit's summary
 - Do the same for --csv when it prints to a terminal; a file or a pipe gets each cell as it was answered ([`41d859a`](https://github.com/vpndetection-io/cli/commit/41d859a921529e5f1dcb79b9af8c3f8ea01be988))
 - Refuse a second download to a file while the first is running, since one could put the other's bytes in place and call them verified ([`d5e6c7d`](https://github.com/vpndetection-io/cli/commit/d5e6c7dd3446eceb0de2382ce6cb1a4edbed0d33))
 - Keep the file a download left unchecked when the next one fails, and write through no link in a shared folder ([`41d859a`](https://github.com/vpndetection-io/cli/commit/41d859a921529e5f1dcb79b9af8c3f8ea01be988))
-- On Windows, wait for another run that has the settings open instead of failing with "Access is denied" ([`41d859a`](https://github.com/vpndetection-io/cli/commit/41d859a921529e5f1dcb79b9af8c3f8ea01be988))
+- On Windows, wait for another run that has the settings open instead of failing with "Access is denied" or "used by another process" ([`bdd102a`](https://github.com/vpndetection-io/cli/commit/bdd102a0721843708ef4d26b4b56f4f2b42899bb))
 - Send your key to no other host, port or scheme when the API's answer is a redirect, and keep a sign-in written into --base-url out of errors ([`de6a8bf`](https://github.com/vpndetection-io/cli/commit/de6a8bf25ac0038de9dd39640abecfca83ece28d))
 
 ## 2.3.1 - 2026-12-26
