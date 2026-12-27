@@ -144,7 +144,12 @@ func readConfig(path string) (Config, error) {
 	if err := private(path); err != nil {
 		return Config{}, err
 	}
-	data, err := os.ReadFile(path)
+	var data []byte
+	err := whenFree(func() error {
+		var err error
+		data, err = os.ReadFile(path)
+		return err
+	})
 	if err != nil {
 		return Config{}, err
 	}

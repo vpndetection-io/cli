@@ -37,12 +37,18 @@ func openShared(path string) (*os.File, error) {
 	return os.NewFile(uintptr(handle), path), nil
 }
 
-// rename is os.Rename, tried for two seconds: Windows refuses it while another
-// process, a virus scanner or this command run twice, has either file open.
+// rename is os.Rename, once nothing has either file open.
 func rename(from, to string) error {
+	return whenFree(func() error { return os.Rename(from, to) })
+}
+
+// whenFree tries do for two seconds: Windows refuses to open or rename a file
+// while another process has it open or is moving it, a virus scanner or this
+// command run twice.
+func whenFree(do func() error) error {
 	var err error
 	for range 40 {
-		err = os.Rename(from, to)
+		err = do()
 		if !errors.Is(err, windows.ERROR_ACCESS_DENIED) && !errors.Is(err, windows.ERROR_SHARING_VIOLATION) {
 			return err
 		}
