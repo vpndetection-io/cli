@@ -2,6 +2,23 @@
 
 What each release changed for you, newest first. Each line is a commit's summary, linked to its full description and diff. Releases before 1.3.2 are described by the commits between their tags.
 
+## 2.5.0 - 2026-12-28
+
+### Features
+
+- Say how a proxy address matched, in `resproxy.match` and `mobproxy.match`: `address` for the address itself, `block` for another one in the same home's or phone's IPv6 block. They are the last two CSV columns, so no other column moves ([`ff7e3ab`](https://github.com/vpndetection-io/cli/commit/ff7e3ab962ab1c9b188bd906130783f1229eb4f9))
+
+### Fixes
+
+- Keep a finished download that can't be moved into place as `<file>.unchecked`, where the next run doesn't empty it ([`c2b4cd8`](https://github.com/vpndetection-io/cli/commit/c2b4cd810ad74dc85800a9c75a346e80970f2c46))
+- Keep a finished download in a shared folder that can't flush a file to disk, where each one was deleted ([`c2b4cd8`](https://github.com/vpndetection-io/cli/commit/c2b4cd810ad74dc85800a9c75a346e80970f2c46))
+- Create nothing through a link left under the name a download arrives in ([`c2b4cd8`](https://github.com/vpndetection-io/cli/commit/c2b4cd810ad74dc85800a9c75a346e80970f2c46))
+- Let lookups use the cache while a database downloads ([`c2b4cd8`](https://github.com/vpndetection-io/cli/commit/c2b4cd810ad74dc85800a9c75a346e80970f2c46))
+- Write the control characters JSON printed raw as `\u` escapes, so a looked-up server's title or banner can't drive your terminal ([`1168c3b`](https://github.com/vpndetection-io/cli/commit/1168c3b3bd05f78a45b00ea21d015e42a7eeb0fb))
+- Send a sign-in's token or code to no other origin on a redirect, and print a download link only when it is a whole URL ([`ff7e3ab`](https://github.com/vpndetection-io/cli/commit/ff7e3ab962ab1c9b188bd906130783f1229eb4f9))
+- Leave `cap_reached`, which the API stopped sending, out of --show-absent ([`ff7e3ab`](https://github.com/vpndetection-io/cli/commit/ff7e3ab962ab1c9b188bd906130783f1229eb4f9))
+- Ask the API again for an answer an older version cached, since it has no `match` ([`ff7e3f6`](https://github.com/vpndetection-io/cli/commit/ff7e3f6946075f6280eb42671ac1bcce48378dfc))
+
 ## 2.4.0 - 2026-12-27
 
 ### Features
