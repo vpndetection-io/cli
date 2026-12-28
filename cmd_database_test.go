@@ -7,6 +7,8 @@ import (
 	"encoding/hex"
 	"errors"
 	"io"
+	"net/http"
+	"net/http/httptest"
 	"os"
 	"path/filepath"
 	"runtime"
@@ -16,6 +18,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/spf13/pflag"
 	vpndetection "github.com/vpndetection-io/sdk-go/v6"
 )
 
@@ -299,6 +302,71 @@ func TestDownloadFollowsNoLink(t *testing.T) {
 	}
 	if got, err := os.ReadFile(theirs); err != nil || string(got) != "theirs" {
 		t.Errorf("the linked file holds %q (%v)", got, err)
+	}
+
+	// Nor create what it names.
+	if err := os.Remove(theirs); err != nil {
+		t.Fatal(err)
+	}
+	if err := dbDownload(context.Background(), f, "x_v1", "csvgz", out, false, false); err == nil {
+		t.Error("a download through a link to nothing passed")
+	}
+	if _, err := os.Lstat(theirs); !os.IsNotExist(err) {
+		t.Errorf("a refused download created what the link names: %v", err)
+	}
+}
+
+// A whole file that cannot go into place, as over one that is open on Windows, is kept where the next run,
+// which can fail, does not write.
+func TestADownloadThatCannotMoveIsKept(t *testing.T) {
+	a := []byte("build a")
+	out := filepath.Join(t.TempDir(), "x.csv.gz")
+	if err := os.MkdirAll(filepath.Join(out, "full"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	f := &fakeFiles{file: a, sums: []string{sum256(a)}}
+	err := dbDownload(context.Background(), f, "x_v1", "csvgz", out, false, false)
+	if err == nil || !strings.Contains(err.Error(), "it is at "+out+".unchecked") {
+		t.Errorf("ended with %v, want it to say where the file is", err)
+	}
+	f = &fakeFiles{sums: []string{sum256(a)}, failed: errors.New("connection refused")}
+	if err := dbDownload(context.Background(), f, "x_v1", "csvgz", out, false, false); err == nil {
+		t.Error("a failed download passed")
+	}
+	if got, err := os.ReadFile(out + ".unchecked"); err != nil || string(got) != string(a) {
+		t.Errorf("the kept file holds %q (%v), want %q", got, err, a)
+	}
+}
+
+// A download can take an hour, and a lookup in another terminal has to get the answer cache meanwhile.
+func TestADatabaseCommandLeavesTheCacheFree(t *testing.T) {
+	isolateConfig(t)
+	savedArgs, savedFlags, savedConfig := os.Args, pflag.CommandLine, gConfig
+	savedKey, savedBaseURL, savedNoCache := fKey, fBaseURL, fNoCache
+	t.Cleanup(func() {
+		os.Args, pflag.CommandLine, gConfig = savedArgs, savedFlags, savedConfig
+		fKey, fBaseURL, fNoCache = savedKey, savedBaseURL, savedNoCache
+	})
+	asked := false
+	api := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		asked = true
+		cache, err := OpenCache("key", "", time.Hour)
+		if err != nil {
+			t.Errorf("the cache is not free while a database command runs: %v", err)
+		}
+		_ = cache.Close()
+		w.WriteHeader(http.StatusNotFound)
+	}))
+	defer api.Close()
+
+	gConfig = NewConfig()
+	pflag.CommandLine = pflag.NewFlagSet("test", pflag.ContinueOnError)
+	os.Args = []string{"vpndetection", "db", "url", "x_v1", "--key", "key", "--base-url", api.URL}
+	if err := cmdDatabase(); err == nil {
+		t.Error("a 404 passed")
+	}
+	if !asked {
+		t.Error("the command asked the API nothing")
 	}
 }
 

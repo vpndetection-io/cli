@@ -2,11 +2,15 @@
 
 package main
 
-import "os"
+import (
+	"os"
+	"syscall"
+)
 
-// openShared opens path to read and write, creating it where there is none.
+// openShared opens path to read and write, creating it where there is none, and
+// follows no link.
 func openShared(path string) (*os.File, error) {
-	return os.OpenFile(path, os.O_CREATE|os.O_RDWR, 0o666)
+	return os.OpenFile(path, os.O_CREATE|os.O_RDWR|syscall.O_NOFOLLOW, 0o666)
 }
 
 // rename is os.Rename.

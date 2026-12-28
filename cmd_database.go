@@ -10,6 +10,7 @@ import (
 	"io"
 	"os"
 	"strings"
+	"syscall"
 	"text/tabwriter"
 	"time"
 
@@ -86,6 +87,9 @@ func cmdDatabase() error {
 		return nil
 	}
 
+	// No database call is cached, and the cache has one lock: a long download
+	// would hold it, and every lookup meanwhile would wait for it.
+	fNoCache = true
 	client, err := NewClient()
 	if err != nil {
 		return err
@@ -319,7 +323,7 @@ func dbDownload(
 	// Still locked: once it is not, another run could write into it before it is moved.
 	if err := rename(file.Name(), out); err != nil {
 		return fmt.Errorf("the download is complete, but could not be moved into place: %w\nit is at %s",
-			err, file.Name())
+			err, keep(file, out))
 	}
 	fmt.Fprintf(os.Stderr, "%s written\n", humanBytes(n))
 
@@ -346,6 +350,10 @@ func dbDownload(
 func openPart(out string) (*os.File, error) {
 	path := out + ".part"
 	for range 100 {
+		// One left in a shared folder would have the download write to, or create, what it names.
+		if named, err := os.Lstat(path); err == nil && named.Mode()&os.ModeSymlink != 0 {
+			return nil, fmt.Errorf("%s is a link; remove it, or name another file", path)
+		}
 		file, err := openShared(path)
 		if err != nil {
 			return nil, err
@@ -363,11 +371,10 @@ func openPart(out string) (*os.File, error) {
 		// The run that held it moved or removed it between the open and the lock.
 		_ = file.Close()
 	}
-	return nil, fmt.Errorf("%s is a link, or other downloads keep taking it; remove it, or name another file", path)
+	return nil, fmt.Errorf("other downloads to %s keep starting; wait for them, or name another file", out)
 }
 
-// stillAt reports whether path names file itself, which a link to it does not:
-// one left in a shared folder would have the download write over what it names.
+// stillAt reports whether path names file itself, which a link to it does not.
 func stillAt(file *os.File, path string) bool {
 	opened, err := file.Stat()
 	if err != nil {
@@ -389,8 +396,12 @@ func fetchInto(
 		n, err = db.Download(ctx, id, f, file)
 	}
 	if err == nil {
-		// A disk that filled up can say so only here.
+		// A disk that filled up can say so only here. A file system that cannot
+		// be asked, as some shared folders, says nothing of the file.
 		err = file.Sync()
+		if errors.Is(err, errors.ErrUnsupported) || errors.Is(err, syscall.EINVAL) {
+			err = nil
+		}
 	}
 	if err != nil {
 		_ = os.Remove(file.Name())
@@ -413,11 +424,11 @@ func check(
 	case err != nil:
 		return fmt.Errorf(
 			"the download does not match the checksum taken before it, and asking for the checksum again failed: "+
-				"%w\n%s", explainDatabase(err), keepUnchecked(file, out))
+				"%w\n%s", explainDatabase(err), keptUnchecked(file, out))
 	case again.SHA256 == "":
 		return fmt.Errorf(
 			"the download does not match the checksum taken before it, and none is published for it now\n%s",
-			keepUnchecked(file, out))
+			keptUnchecked(file, out))
 	case again.SHA256 != got:
 		_ = os.Remove(file.Name())
 		return fmt.Errorf(
@@ -427,15 +438,20 @@ func check(
 	return nil
 }
 
-// keepUnchecked keeps a whole download that is not known to be bad, since it can
-// be a multi-gigabyte file, under a name no later run writes to before it has
-// another to put there, and says where it is.
-func keepUnchecked(file *os.File, out string) string {
+// keptUnchecked keeps a download that is not known to be bad, and says so.
+func keptUnchecked(file *os.File, out string) string {
+	return fmt.Sprintf("it is kept unchecked at %s, and nothing was written to %s", keep(file, out), out)
+}
+
+// keep moves a whole download that could not go into place, which can be a
+// multi-gigabyte file, to a name no later run writes to before it has another
+// to put there, and returns where it is.
+func keep(file *os.File, out string) string {
 	kept := out + ".unchecked"
 	if err := rename(file.Name(), kept); err != nil {
-		kept = file.Name()
+		return file.Name()
 	}
-	return fmt.Sprintf("it is kept unchecked at %s, and nothing was written to %s", kept, out)
+	return kept
 }
 
 // extensionFor names the file a format produces.
