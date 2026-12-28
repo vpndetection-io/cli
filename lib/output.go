@@ -1,6 +1,7 @@
 package lib
 
 import (
+	"bytes"
 	"encoding/csv"
 	"encoding/json"
 	"fmt"
@@ -148,7 +149,7 @@ func (j *jsonWriter) emit(ip string, v any) error {
 	if err != nil {
 		return err
 	}
-	if _, err := fmt.Fprintf(j.w, "%s  %s: %s", sep, key, body); err != nil {
+	if _, err := fmt.Fprintf(j.w, "%s  %s: %s", sep, key, printableJSON(body)); err != nil {
 		j.err = err
 		return err
 	}
@@ -193,7 +194,7 @@ func (j *jsonlWriter) emit(v any) error {
 	if err != nil {
 		return err
 	}
-	_, err = fmt.Fprintf(j.w, "%s\n", body)
+	_, err = fmt.Fprintf(j.w, "%s\n", printableJSON(body))
 	return err
 }
 
@@ -425,7 +426,6 @@ func WritePretty(w io.Writer, rec Record, opts Opts) error {
 // banner, a page's title and a certificate's names are whatever the looked-up
 // server sends, so raw they could drive the terminal, or forge a row.
 func printable(text string) string {
-	hidden := func(r rune) bool { return unicode.IsControl(r) || unicode.Is(unicode.Bidi_Control, r) }
 	if !strings.ContainsFunc(text, hidden) {
 		return text
 	}
@@ -438,6 +438,31 @@ func printable(text string) string {
 		b.WriteRune(r)
 	}
 	return b.String()
+}
+
+// hidden reports whether r acts on a terminal or on the text around it instead
+// of printing.
+func hidden(r rune) bool {
+	return unicode.IsControl(r) || unicode.Is(unicode.Bidi_Control, r)
+}
+
+// printableJSON is body with the control characters encoding/json leaves raw
+// written as \u escapes, which any reader of JSON takes for the same text. The
+// ones below DEL it has escaped itself, bar the newlines it indents with.
+func printableJSON(body []byte) []byte {
+	raw := func(r rune) bool { return r >= unicode.MaxASCII && hidden(r) }
+	if !bytes.ContainsFunc(body, raw) {
+		return body
+	}
+	var b bytes.Buffer
+	for _, r := range string(body) {
+		if raw(r) {
+			fmt.Fprintf(&b, `\u%04x`, r)
+			continue
+		}
+		b.WriteRune(r)
+	}
+	return b.Bytes()
 }
 
 // row is one line of the readable block.

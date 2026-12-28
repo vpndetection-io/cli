@@ -431,6 +431,27 @@ func TestCSVPrintsNoControlCharacterToATerminal(t *testing.T) {
 	}
 }
 
+// JSON escapes them wherever it is printed, and still reads as the text the server sent.
+func TestJSONPrintsNoControlCharacter(t *testing.T) {
+	const banner = "x\x1b\x7f\u009b2J\u202e caf\u00e9"
+	body, err := json.Marshal(map[string]any{"ip": "1.1.1.1", "ssh": map[string]any{"banner": banner}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, format := range []Format{FormatJSON, FormatJSONL} {
+		got := render(t, format, Opts{Fields: []string{"ssh.banner"}}, string(body))
+		if strings.ContainsFunc(got, func(r rune) bool { return r != '\n' && hidden(r) }) {
+			t.Errorf("%s printed %q", format, got)
+		}
+		if format == FormatJSONL {
+			var read struct{ SSH struct{ Banner string } }
+			if err := json.Unmarshal([]byte(got), &read); err != nil || read.SSH.Banner != banner {
+				t.Errorf("read back %q (%v), want %q", read.SSH.Banner, err, banner)
+			}
+		}
+	}
+}
+
 // squeeze is s with each run of spaces as one.
 func squeeze(s string) string {
 	return regexp.MustCompile(` +`).ReplaceAllString(s, " ")
