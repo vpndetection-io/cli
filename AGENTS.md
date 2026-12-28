@@ -32,8 +32,10 @@ as a spent allowance, whose error has no `Result`. Since 2026-12-04 the API send
 any quota, a free key's included, it answers `429` without `Retry-After`, the spent case, which
 `lookupEach` stores in `spent` and answers every later address with unsent (a paid batch fails the
 chunk). The capped path stays for an older API's answer. A cache entry carries
-`v: 2` from 2.0.0: an older one read a left-out `is_vpn` or `asn.type` as
-`false` or `""`, which v6's pointers would serve as answered, so it is a miss.
+`v`, and one of another number is a miss: before 2 (2.0.0) a left-out `is_vpn` or `asn.type` was
+kept as `false` or `""`, which v6's pointers would serve as answered, and before 3 (2.5.0) a proxy
+object had no `match`, which read as off the plan. Raise it whenever sdk-go gains a member of an
+object the answer already had.
 
 **Bulk is chunked, never collected.** `runLookup` pulls addresses through
 `iputil.WalkAddrs` into batches of 10,000 and emits each batch before reading

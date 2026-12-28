@@ -44,10 +44,11 @@ type entry struct {
 	Format int `json:"v,omitempty"`
 }
 
-// entryFormat marks an entry written from 2.0.0. One written before it holds
-// a left-out is_vpn as false and a left-out asn.type as "", which this version
-// would read as served, so it is a miss.
-const entryFormat = 2
+// entryFormat marks an entry this version reads as the API answered it; any
+// other is a miss. Before 2, written from 2.0.0, a left-out is_vpn was kept as
+// false and a left-out asn.type as "". Before 3, from 2.5.0, a proxy object was
+// kept without its match, which would read as the plan leaving it out.
+const entryFormat = 3
 
 // CachePath is the cache database file.
 func CachePath() (string, error) {

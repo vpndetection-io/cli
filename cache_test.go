@@ -250,23 +250,28 @@ func TestCacheServesAnAnswerOnlyToTheAgentItWasFetchedFor(t *testing.T) {
 }
 
 // An entry written before 2.0.0 holds a left-out is_vpn as false and a left-out
-// asn.type as "", which this version would print as served, so it is a miss.
-func TestCacheMissesAnEntryWrittenBefore2(t *testing.T) {
+// asn.type as "", and one before 2.5.0 a proxy object without its match. This
+// version would print each as the plan's answer, so each is a miss.
+func TestCacheMissesAnEntryOfAnOlderFormat(t *testing.T) {
 	isolateConfig(t)
 	cache, err := OpenCache("k", "", time.Hour)
 	if err != nil {
 		t.Fatal(err)
 	}
 	defer cache.Close()
-	old := fmt.Sprintf(`{"c":%q,"r":{"ip":"45.83.91.1","is_vpn":false,"asn":{"asn":9009,"type":""}},`+
-		`"u":["asn.type"]}`, time.Now().Format(time.RFC3339Nano))
-	if err := cache.db.Update(func(tx *bbolt.Tx) error {
-		return tx.Bucket(cache.bucket).Put([]byte("45.83.91.1"), []byte(old))
-	}); err != nil {
-		t.Fatal(err)
-	}
-	if hit := cache.Get("45.83.91.1", ""); hit != nil {
-		t.Errorf("served an entry written before 2.0.0: %+v", hit.Result)
+	for before, rest := range map[string]string{
+		"2.0.0": `"r":{"ip":"45.83.91.1","is_vpn":false,"asn":{"asn":9009,"type":""}},"u":["asn.type"]}`,
+		"2.5.0": `"r":{"ip":"45.83.91.1","is_resproxy":true,"resproxy":{"provider":"p","hits":3}},"v":2}`,
+	} {
+		old := fmt.Sprintf(`{"c":%q,%s`, time.Now().Format(time.RFC3339Nano), rest)
+		if err := cache.db.Update(func(tx *bbolt.Tx) error {
+			return tx.Bucket(cache.bucket).Put([]byte("45.83.91.1"), []byte(old))
+		}); err != nil {
+			t.Fatal(err)
+		}
+		if hit := cache.Get("45.83.91.1", ""); hit != nil {
+			t.Errorf("served an entry written before %s: %+v", before, hit.Result)
+		}
 	}
 	cache.PutBatch(map[string]Answer{"45.83.91.2": {Result: &vpndetection.Result{
 		LookupResponse: vpndetection.LookupResponse{IP: "45.83.91.2"},
