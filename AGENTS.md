@@ -90,7 +90,11 @@ block ends with `cap_reached`, though its column, 87, is not the last: 2.0.0, a
 major, dropped `trial_expired` before it. A field the API stopped serving keeps
 its column otherwise, as `retired`: `vpn.method`, gone from sdk-go v6, which
 `TestColumnsAreTheSDKsFields` exempts and the readable block leaves out unless
-`-f` names it alone (`--show-absent` and `-f vpn` skip it, 1.15.2).
+`-f` names it alone (`--show-absent` and `-f vpn` skip it, 1.15.2). `cap_reached` is retired
+too, from 2.5.0: the API stopped sending it on 2026-12-27.
+2.5.0 appended `resproxy.match` and `mobproxy.match`. The SDK's one type for the proxy objects
+gives `dcproxy` a `match` as well, which the API never answers, so it is no column and that
+test exempts it by name.
 `web` is one column holding a list, whose entries the readable block prints as rows, `web.port` and on, then
 `web.2.port` (2.4.0): `WebFields` orders them, and a test holds it to the SDK's fields.
 `--show-absent` lists `user_agent` only for a lookup that sent an agent (`Opts.AgentSent`):
@@ -98,8 +102,10 @@ without one no plan answers it, so a `-` there would blame the plan.
 
 **What a looked-up server chose never reaches a terminal raw**: `printable` spells
 out the control characters of a banner, a title or a certificate's name in the
-readable block, and in CSV when standard output is a terminal (2.4.0). A field
-with text of such a server's needs nothing more, unless a new format prints it.
+readable block, and in CSV when standard output is a terminal (2.4.0). JSON escapes them
+everywhere (2.5.0, `printableJSON`), which changes nothing it means: `encoding/json` leaves DEL,
+U+0080 to U+009F and the bidi controls raw. YAML leaves a bidi control raw, which its library
+prints. A field with text of such a server's needs nothing more, unless a new format prints it.
 
 **`--field` names what the plan leaves out on standard error** (`leftOutNote`,
 2.4.0), since `{}` reads as an address with nothing there. `LeftOut` exempts a
@@ -144,7 +150,9 @@ logout would leave the copy. `completion` knows the snap by `SNAP_NAME`: its hom
   check and its move. After the lock, `stillAt` asks whether the name still means
   the file that was locked, since the run before may have moved it into place in
   between. Never close it before the rename, which drops the lock: on Windows
-  `openShared` is what lets an open file be renamed. The lock differs by system
+  `openShared` is what lets an open file be renamed. A whole file that can't go
+  into place is kept as `<out>.unchecked` (2.5.0), since the next run empties the
+  `.part`. The lock differs by system
   (`lock_*.go`), so ci.yml's `systems` job runs the tests on Windows too.
 - **Two Go versions: the BUILD and the FLOOR.** The Dockerfile, `release.yml`,
   and ci.yml's cross and govulncheck legs build on an exact patch, 1.27.5; move
@@ -163,6 +171,8 @@ logout would leave the copy. `completion` knows the snap by `SNAP_NAME`: its hom
   `systems` job runs them there.
 - **`windows/arm` is gone.** Go no longer supports 32-bit Windows on ARM, and
   asking for it fails the whole cross-compile run rather than skipping.
+- **A database command opens no answer cache** (2.5.0, `fNoCache` in `cmdDatabase`):
+  a long download would hold the lock below for its whole length.
 - **bbolt takes an exclusive lock on the cache file.** A second invocation while
   a long `bulk` is running waits two seconds, warns, and continues without the
   cache. That is deliberate - a cache is an optimization and must never be the

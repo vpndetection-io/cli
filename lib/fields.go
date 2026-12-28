@@ -25,8 +25,9 @@ import (
 // is_ispproxy and ispproxy joined at the end in 2.1.0; Flags and Objects list
 // them after mobproxy, the answer's order.
 //
-// vpn.method keeps its column, always empty: no plan is answered with it since
-// 2026-10-20, and dropping it would move every column after it.
+// vpn.method and cap_reached keep their columns, always empty: no answer has the
+// first since 2026-10-20 nor the second since 2026-12-27, and dropping one would
+// move every column after it.
 var Columns = []string{
 	"ip",
 	"is_bogon",
@@ -66,8 +67,7 @@ var Columns = []string{
 	"location.flag_emoji", "location.flag_unicode",
 	"asn.asn", "asn.name", "asn.domain", "asn.type", "asn.prefix",
 
-	// On a keyed answer: false while it has every field, true once its organization's
-	// lookups with every field are used and it has the basics.
+	// Always empty, since no answer carries it from 2026-12-27.
 	"cap_reached",
 
 	// The services, carrier and satellite flags, each detail, and who uses and
@@ -103,12 +103,16 @@ var Columns = []string{
 	"is_ispproxy",
 	"ispproxy.provider", "ispproxy.provider_name", "ispproxy.first_seen", "ispproxy.last_seen",
 	"ispproxy.confidence",
+
+	// How the address matched, from 2.5.0: itself, or for IPv6 another address in
+	// its /64.
+	"resproxy.match", "mobproxy.match",
 }
 
 // retired are columns no answer carries any more, kept so no CSV column moves.
 // The readable block leaves them out even under --show-absent, since absent is
 // all they can be.
-var retired = map[string]bool{"vpn.method": true}
+var retired = map[string]bool{"vpn.method": true, "cap_reached": true}
 
 // WebFields is every field of one web server in an address's web, in the order
 // the readable block lists them.
@@ -249,8 +253,8 @@ func (r Record) Get(field string) Cell { return r[field] }
 // LeftOut is which selected fields an answer lacks because the plan behind it
 // does not include them, and which it cannot tell: a field of a detail object
 // that arrived empty, as its flag is false, on whatever plan has the object.
-// Neither has one that no plan is answered with, cap_reached, which only a key's
-// answer carries, or user_agent, which only a lookup sending an agent gets.
+// Neither has one that no plan is answered with, or user_agent, which only a
+// lookup sending an agent gets.
 func LeftOut(v any, fields []string) (out, unsettled []string, err error) {
 	rec, err := Flatten(v)
 	if err != nil {
@@ -259,7 +263,7 @@ func LeftOut(v any, fields []string) (out, unsettled []string, err error) {
 	for _, f := range fields {
 		obj, _, nested := strings.Cut(f, ".")
 		switch {
-		case retired[f], f == "cap_reached", obj == "user_agent", rec.carries(f):
+		case retired[f], obj == "user_agent", rec.carries(f):
 		case nested && rec[obj].EmptyObject:
 			unsettled = append(unsettled, f)
 		default:

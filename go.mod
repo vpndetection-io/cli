@@ -14,7 +14,7 @@ require (
 )
 
 require (
-	github.com/vpndetection-io/sdk-go/v6 v6.5.1
+	github.com/vpndetection-io/sdk-go/v6 v6.6.0
 	golang.org/x/sync v0.25.0
 	golang.org/x/sys v0.51.0
 )

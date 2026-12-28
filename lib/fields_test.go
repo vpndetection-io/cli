@@ -34,10 +34,10 @@ const proxyAnswer = `{
   "ip":"217.80.249.248","is_resproxy":true,"is_dcproxy":false,"is_mobproxy":true,
   "is_pubproxy":true,
   "resproxy":{"provider":"","provider_name":"","first_seen":"2026-07-16","last_seen":"2026-10-12","hits":120,
-    "hits_days_pct":19,"providers_num":18},
+    "hits_days_pct":19,"providers_num":18,"match":"address"},
   "dcproxy":{},
   "mobproxy":{"provider":"p","provider_name":"P","first_seen":"2026-09-30","last_seen":"2026-10-11","hits":3,
-    "hits_days_pct":2,"providers_num":1},
+    "hits_days_pct":2,"providers_num":1,"match":"address"},
   "pubproxy":{"entry":false,"exit":true,"protocols":["socks5"],"num_ports":0,"num_proxies":1,
     "last_seen":"2026-10-17","last_usable":"2026-10-17"},
   "is_bogon":false
@@ -146,10 +146,10 @@ func TestPresentListsLocationAndAsnAfterTheDetails(t *testing.T) {
 	}
 }
 
-// --show-absent lists every field in its place, but never vpn.method, which keeps
-// its CSV column though no answer carries it since 2026-10-20, and user_agent only
-// for a lookup that sent an agent, since no plan answers it to one that did not.
-func TestAllLeavesOutTheRetiredColumn(t *testing.T) {
+// --show-absent lists every field in its place, but never a retired one, which keeps
+// its CSV column though no answer carries it, and user_agent only for a lookup that
+// sent an agent, since no plan answers it to one that did not.
+func TestAllLeavesOutTheRetiredColumns(t *testing.T) {
 	agentless := 0
 	for _, col := range Columns {
 		if !strings.HasPrefix(col, "user_agent.") {
@@ -159,11 +159,11 @@ func TestAllLeavesOutTheRetiredColumn(t *testing.T) {
 	for _, c := range []struct {
 		agentSent bool
 		want      int
-	}{{false, agentless - 1}, {true, len(Columns) - 1}} {
+	}{{false, agentless - 2}, {true, len(Columns) - 2}} {
 		got := flattenJSON(t, freeAnswer).All(c.agentSent)
 		for _, f := range got {
-			if f == "vpn.method" {
-				t.Fatalf("All lists vpn.method, which no answer carries: %v", got)
+			if f == "vpn.method" || f == "cap_reached" {
+				t.Fatalf("All lists %s, which no answer carries: %v", f, got)
 			}
 			if !c.agentSent && strings.HasPrefix(f, "user_agent.") {
 				t.Fatalf("All lists %s for a lookup that sent no agent: %v", f, got)
@@ -247,7 +247,9 @@ func TestColumnsAreTheSDKsFields(t *testing.T) {
 		}
 	}
 	for k := range rec {
-		if !named[k] {
+		// The SDK has one type for the three proxy objects, and the API answers
+		// match on the other two alone: a column would read as the plan's gap.
+		if !named[k] && k != "dcproxy.match" {
 			t.Errorf("the SDK's answer carries %s, which Columns does not name: "+
 				"append it, so no CSV column moves", k)
 		}
@@ -282,7 +284,7 @@ func TestLeftOutIsWhatThePlanDoesNotInclude(t *testing.T) {
 		{freeKeyAnswer, "ip,hostname,tor,tor.provider,location,location.country", "", "tor.provider"},
 		{freeKeyAnswer, "location.city", "location.city", ""},
 		{paid, "ssh,web,is_ssh,ssh.port", "", "ssh.port"},
-		// A lookup that sent no agent, one without a key, and a field no plan has now.
+		// A lookup that sent no agent, and the fields no plan has now.
 		{freeKeyAnswer, "user_agent,user_agent.kind,cap_reached,vpn.method", "", ""},
 	} {
 		var v any
