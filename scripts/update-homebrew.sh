@@ -53,7 +53,7 @@ if git diff --cached --quiet ; then
     echo "==> Formula already at ${VSN}; nothing to do."
     exit 0
 fi
-git -c user.name="vpndetection-bot" -c user.email="support@vpndetection.io" \
+git -c user.name="vpndetection-bot[bot]" -c user.email="375084018+vpndetection-bot[bot]@users.noreply.github.com" \
     commit -qm "vpndetection ${VSN}"
 git push -q origin HEAD
 echo "==> ${REPO} updated to ${VSN}"
