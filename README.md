@@ -30,6 +30,8 @@ That took a free key. Once the tool is installed, `vpndetection signup` opens yo
 
 ## Install it
 
+Already have it? If `vpndetection version` prints anything from 1.11.0 to 1.17.1, update it the way you installed it. With a free key, those releases print `server_error (HTTP 200)` instead of an answer, because they expect a field that a free key's answers leave out.
+
 ### macOS
 
 ```bash
