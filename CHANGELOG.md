@@ -2,6 +2,18 @@
 
 What each release changed for you, newest first. Each line is a commit's summary, linked to its full description and diff. Releases before 1.3.2 are described by the commits between their tags.
 
+## 2.7.0 - 2026-12-30
+
+### Features
+
+- `plans` lists the plans on sale and marks your organization's own, and `plans <plan>` prints a link to each price for a person to open ([`19f43d8`](https://github.com/vpndetection-io/cli/commit/19f43d862e72d71ca87f4d0e14337983f5c9b5bd))
+
+### Fixes
+
+- Refuse an empty --key or --session on the `delivery`, `usage` and `key` commands: `key revoke --key "$UNSET"` ended the stored key instead ([`7f36c6b`](https://github.com/vpndetection-io/cli/commit/7f36c6bafd668afd5d5377e9f4aea5e808858f7e))
+- On Windows, write a new key through no link left under the --key-file name, and keep the file readable on a share you signed in to as another account ([`7f36c6b`](https://github.com/vpndetection-io/cli/commit/7f36c6bafd668afd5d5377e9f4aea5e808858f7e))
+- Say which session still holds the old secret when `key rotate` can't change the settings ([`7f36c6b`](https://github.com/vpndetection-io/cli/commit/7f36c6bafd668afd5d5377e9f4aea5e808858f7e))
+
 ## 2.6.0 - 2026-12-30
 
 ### Features

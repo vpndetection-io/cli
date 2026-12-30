@@ -90,8 +90,8 @@ The container knows nothing of a sign-in on your machine, which is why the key c
 The [releases page](https://github.com/vpndetection-io/cli/releases) has a binary for each, FreeBSD, OpenBSD, NetBSD and Solaris among them. On a 64-bit Linux:
 
 ```bash
-curl -LO https://github.com/vpndetection-io/cli/releases/download/v2.6.0/vpndetection_2.6.0_linux_amd64.tar.gz
-tar -xzf vpndetection_2.6.0_linux_amd64.tar.gz
+curl -LO https://github.com/vpndetection-io/cli/releases/download/v2.7.0/vpndetection_2.7.0_linux_amd64.tar.gz
+tar -xzf vpndetection_2.7.0_linux_amd64.tar.gz
 sudo mv vpndetection /usr/local/bin/
 ```
 
@@ -220,6 +220,8 @@ vpndetection usage add-alert 90
 ```
 
 The first counts your organization's requests hour by hour, the second says which key made them, and the third has us email everyone in the organization once 90% of the quota is used. `usage top` also ranks countries, networks and the databases your addresses were found in. Reading takes a key with **See usage**, and changing an alert one with **Manage usage alerts**.
+
+If the quota is simply too small, `vpndetection plans` lists what else is on sale, and `vpndetection plans <plan>` prints a link that someone who manages your billing can open. The command itself buys nothing.
 
 ## A smaller key for each server
 
