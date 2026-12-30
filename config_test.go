@@ -1,6 +1,9 @@
 package main
 
 import (
+	"io"
+	"net/http"
+	"net/http/httptest"
 	"os"
 	"path/filepath"
 	"runtime"
@@ -8,6 +11,8 @@ import (
 	"sync"
 	"testing"
 	"time"
+
+	"github.com/spf13/pflag"
 )
 
 // The order is --key, then the environment, then the active session, then
@@ -432,5 +437,147 @@ func TestSaveConfigConcurrently(t *testing.T) {
 	}
 	if got, err := LoadConfig(); err != nil || got.Sessions["work"] == nil {
 		t.Fatalf("after concurrent saves: sessions %v, err %v", got.Sessions, err)
+	}
+}
+
+// An API base URL carrying a user and password must never reach the terminal or
+// a CI log, whether printed by the unknown-session warning, whoami, or session
+// commands.
+func TestBaseURLPasswordIsNeverPrinted(t *testing.T) {
+	isolateConfig(t)
+	savedArgs, savedFlags, savedConfig := os.Args, pflag.CommandLine, gConfig
+	savedKey, savedSession, savedBaseURL, savedNoCache := fKey, fSession, fBaseURL, fNoCache
+	t.Cleanup(func() {
+		os.Args, pflag.CommandLine, gConfig = savedArgs, savedFlags, savedConfig
+		fKey, fSession, fBaseURL, fNoCache = savedKey, savedSession, savedBaseURL, savedNoCache
+	})
+
+	const raw = "https://user:hunter2@127.0.0.1:9"
+	const clean = "https://127.0.0.1:9"
+
+	t.Setenv("VPNDETECTION_API_KEY", "")
+	t.Setenv("VPNDETECTION_SESSION", "")
+	t.Setenv("VPNDETECTION_BASE_URL", raw)
+	gConfig = NewConfig()
+	gConfig.CacheEnabled = false
+	fKey, fSession, fBaseURL = "k", "typo", ""
+
+	stderr, err := printedTo(t, &os.Stderr, func() error {
+		c, err := NewClient()
+		if c != nil {
+			c.Close()
+		}
+		return err
+	})
+	if err != nil {
+		t.Fatalf("NewClient: %v", err)
+	}
+	if !strings.Contains(stderr, clean) || strings.Contains(stderr, "hunter2") || strings.Contains(stderr, "user:") {
+		t.Errorf("unknown-session warning was %q, want %q without credentials", stderr, clean)
+	}
+
+	gConfig = NewConfig()
+	gConfig.Sessions["work"] = &Session{Key: "k_test_0123456789", BaseURL: raw, Created: time.Now()}
+	gConfig.Active = "work"
+	fKey, fSession, fBaseURL = "", "", ""
+
+	for name, fn := range map[string]func() error{
+		"session show": func() error { return sessionShow("work") },
+		"session list": sessionList,
+	} {
+		out, err := printedTo(t, &os.Stdout, fn)
+		if err != nil {
+			t.Fatalf("%s: %v", name, err)
+		}
+		if !strings.Contains(out, clean) || strings.Contains(out, "hunter2") || strings.Contains(out, "user:") {
+			t.Errorf("%s printed %q, want %q without credentials", name, out, clean)
+		}
+	}
+
+	api := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "application/json")
+		_, _ = io.WriteString(w, `{"org_id":"f32191d0-ef02-450e-a505-eb5814c35cab",`+
+			`"apikey":{"id":"10c2b437-3aa2-4a63-bd17-8e7c8c7f0def","expires":null,"allowed_cidrs":[]},`+
+			`"plan":{"key":"free","name":"Free","tier":"free"},`+
+			`"usage":{"requests":1,"quota":100,"hard_limit":100,`+
+			`"window_start":"2026-11-11T00:00:00Z","window_end":"2099-11-12T00:00:00Z"}}`)
+	}))
+	t.Cleanup(api.Close)
+
+	withCreds := strings.Replace(api.URL, "http://", "http://user:hunter2@", 1)
+	t.Setenv("VPNDETECTION_API_KEY", "k_test_0123456789abcdef")
+	t.Setenv("VPNDETECTION_BASE_URL", withCreds)
+	os.Args = []string{"vpndetection", "whoami"}
+	pflag.CommandLine = pflag.NewFlagSet("vpndetection", pflag.ContinueOnError)
+	gConfig = NewConfig()
+	gConfig.CacheEnabled = false
+
+	out, err := printedTo(t, &os.Stdout, cmdWhoami)
+	if err != nil {
+		t.Fatalf("whoami: %v", err)
+	}
+	if !strings.Contains(out, "api          "+api.URL) ||
+		strings.Contains(out, "hunter2") || strings.Contains(out, "user:") {
+		t.Errorf("whoami printed %q, want %q without credentials", out, api.URL)
+	}
+}
+
+// touchSession is best-effort and runs on every lookup, so a read-only config
+// file must fail fast rather than stalling two seconds in Windows's rename retry.
+func TestTouchSessionDoesNotWaitOnAReadOnlyConfig(t *testing.T) {
+	isolateConfig(t)
+	t.Setenv("VPNDETECTION_API_KEY", "")
+	t.Setenv("VPNDETECTION_SESSION", "")
+	savedConfig, savedSession := gConfig, fSession
+	t.Cleanup(func() { gConfig, fSession = savedConfig, savedSession })
+	fSession = ""
+
+	gConfig = NewConfig()
+	gConfig.Sessions["work"] = &Session{Key: "key-work", Created: time.Now()}
+	gConfig.Active = "work"
+	if err := SaveConfig(gConfig); err != nil {
+		t.Fatal(err)
+	}
+	path, err := ConfigPath()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Chmod(path, 0o400); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = os.Chmod(path, 0o600) })
+
+	start := time.Now()
+	touchSession("key-work")
+	if elapsed := time.Since(start); elapsed > 500*time.Millisecond {
+		t.Errorf("touchSession took %v on a read-only config, want a single attempt without retrying", elapsed)
+	}
+}
+
+func TestWithoutLogin(t *testing.T) {
+	for _, c := range []struct {
+		raw, want string
+	}{
+		{"", ""},
+		{"https://api.vpndetection.io", "https://api.vpndetection.io"},
+		{"https://api.example.com/v1", "https://api.example.com/v1"},
+		{"https://user:hunter2@127.0.0.1:9", "https://127.0.0.1:9"},
+		{"https://user@127.0.0.1:9", "https://127.0.0.1:9"},
+		{"https://user:p%40ss@127.0.0.1:9", "https://127.0.0.1:9"},
+		// Malformed or ambiguous forms that can still hold a password are hidden whole.
+		{"https://user:hunter2", "[redacted]"},
+		{"https://user:hunter2%40api.example.com", "[redacted]"},
+		{"https://user:p@hunter2/x@127.0.0.1:9", "[redacted]"},
+		{"https://user:p@hunter2?x=1@127.0.0.1:9", "[redacted]"},
+		{"https://user:p@hunter2#x@127.0.0.1:9", "[redacted]"},
+		{"https://user:1234/hunter2@127.0.0.1:9", "[redacted]"},
+	} {
+		got := withoutLogin(c.raw)
+		if got != c.want {
+			t.Errorf("withoutLogin(%q) = %q, want %q", c.raw, got, c.want)
+		}
+		if strings.Contains(got, "hunter2") {
+			t.Errorf("withoutLogin(%q) leaked password: %q", c.raw, got)
+		}
 	}
 }

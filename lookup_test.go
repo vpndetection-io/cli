@@ -998,6 +998,17 @@ func captureFile(t *testing.T, std **os.File, fn func() error) (*os.File, error)
 	return file, fnErr
 }
 
+// printedTo is captureFile, with what fn printed in place of the file.
+func printedTo(t *testing.T, std **os.File, fn func() error) (string, error) {
+	t.Helper()
+	file, fnErr := captureFile(t, std, fn)
+	printed, err := io.ReadAll(file)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return string(printed), fnErr
+}
+
 // A typed argument is an address, a range, a CIDR or a file that exists: anything else is named
 // back rather than skipped, as a list file's unparseable lines are.
 func TestCheckArgs(t *testing.T) {

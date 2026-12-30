@@ -5,6 +5,7 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"fmt"
+	"net/url"
 	"os"
 	"path/filepath"
 	"runtime"
@@ -141,11 +142,16 @@ func LoadConfig() (Config, error) {
 
 // readConfig parses the config file at path.
 func readConfig(path string) (Config, error) {
+	return readConfigFile(path, whenFree)
+}
+
+// readConfigFile parses the config file at path, running the read through attempt.
+func readConfigFile(path string, attempt func(func() error) error) (Config, error) {
 	if err := private(path); err != nil {
 		return Config{}, err
 	}
 	var data []byte
-	err := whenFree(func() error {
+	err := attempt(func() error {
 		var err error
 		data, err = os.ReadFile(path)
 		return err
@@ -192,11 +198,19 @@ func private(path string) error {
 // It never replaces a file LoadConfig could not read: init carries on without
 // one, and the next login or setting saved over it would lose every key in it.
 func SaveConfig(cfg Config) error {
+	return saveConfig(cfg, whenFree)
+}
+
+// saveConfig writes cfg using attempt for the file read and final rename.
+// Explicit changes retry briefly on Windows while another process holds the
+// file; best-effort stamps pass a single attempt so a read-only file never
+// stalls every lookup.
+func saveConfig(cfg Config, attempt func(func() error) error) error {
 	path, err := ConfigPath()
 	if err != nil {
 		return err
 	}
-	if _, err := readConfig(path); err != nil && !os.IsNotExist(err) {
+	if _, err := readConfigFile(path, attempt); err != nil && !os.IsNotExist(err) {
 		return fmt.Errorf("nothing was saved: %w", err)
 	}
 	cfg.Version = configVersion
@@ -219,7 +233,7 @@ func SaveConfig(cfg Config) error {
 		err = closeErr
 	}
 	if err == nil {
-		err = rename(tmp.Name(), path)
+		err = attempt(func() error { return os.Rename(tmp.Name(), path) })
 	}
 	if err != nil {
 		_ = os.Remove(tmp.Name())
@@ -332,14 +346,20 @@ func (c Config) sessionBaseURL(name string) string {
 // touchSession records that the active session's key is in use, for the LAST
 // USED column of `session list`. Best effort and at most once a minute, the
 // resolution `since` prints: it must never fail a command, nor rewrite the
-// credential file on every lookup of a script. Both are judged by the file as
-// it is now rather than by gConfig, so a session another terminal stored since
-// this process started survives, and parallel runs stop at the first stamp.
+// credential file on every lookup of a script, nor wait on a read-only config
+// file on Windows. Both are judged by the file as it is now rather than by
+// gConfig, so a session another terminal stored since this process started
+// survives, and parallel runs stop at the first stamp.
 func touchSession(key string) {
 	if key == "" {
 		return
 	}
-	cfg, err := LoadConfig()
+	path, err := ConfigPath()
+	if err != nil {
+		return
+	}
+	once := func(do func() error) error { return do() }
+	cfg, err := readConfigFile(path, once)
 	if err != nil {
 		return
 	}
@@ -348,7 +368,32 @@ func touchSession(key string) {
 		return
 	}
 	s.LastUsed = time.Now()
-	_ = SaveConfig(cfg)
+	_ = saveConfig(cfg, once)
+}
+
+// withoutLogin is an API base URL safe to print on screen. Any user and
+// password are dropped, and a value that does not parse as a URL with a host,
+// or still carries an @ afterwards (as a password with a bare /, ? or # can
+// leave behind), is hidden whole so no part of a password reaches a log.
+func withoutLogin(raw string) string {
+	if raw == "" {
+		return ""
+	}
+	parsed, err := url.Parse(raw)
+	if err != nil || parsed.Scheme == "" || parsed.Host == "" {
+		return "[redacted]"
+	}
+	if !strings.Contains(raw, "@") {
+		return raw
+	}
+	if parsed.User == nil {
+		return "[redacted]"
+	}
+	parsed.User = nil
+	if shown := parsed.String(); !strings.Contains(shown, "@") {
+		return shown
+	}
+	return "[redacted]"
 }
 
 // keyFingerprint identifies a key without storing or showing it.

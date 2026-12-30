@@ -101,7 +101,7 @@ func cmdWhoami() error {
 	if name := gConfig.ActiveSessionName(); name != "" && gConfig.Sessions[name] != nil {
 		fmt.Printf("session      %s\n", name)
 	}
-	fmt.Printf("api          %s\n", api)
+	fmt.Printf("api          %s\n", withoutLogin(api))
 	fmt.Printf("org          %s\n", acct.OrgID)
 	if len(acct.Apikey.AllowedCidrs) > 0 {
 		fmt.Printf("allowed from %s\n", strings.Join(acct.Apikey.AllowedCidrs, ", "))

@@ -48,7 +48,8 @@ func NewClient() (*Client, error) {
 	baseURL := gConfig.ResolveBaseURL()
 	// --key lets an unknown --session through, and a misspelled one would send the key elsewhere without a word.
 	if fSession != "" && fBaseURL == "" && gConfig.Sessions[fSession] == nil {
-		fmt.Fprintf(os.Stderr, "warn: no session named %q, so the key goes to %s\n", fSession, authBaseURL(baseURL))
+		fmt.Fprintf(os.Stderr, "warn: no session named %q, so the key goes to %s\n",
+			fSession, withoutLogin(authBaseURL(baseURL)))
 	}
 	if baseURL != "" {
 		opts = append(opts, vpndetection.WithBaseURL(baseURL))

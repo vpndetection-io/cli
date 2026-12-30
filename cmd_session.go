@@ -93,6 +93,8 @@ func sessionList() error {
 		api := s.BaseURL
 		if api == "" || api == vpndetection.DefaultBaseURL {
 			api = "default"
+		} else {
+			api = withoutLogin(api)
 		}
 		fmt.Fprintf(w, "%s\t%s\t%s\t%s\t%s\n", marker, name, maskKey(s.Key), api, since(s.LastUsed))
 	}
@@ -123,6 +125,8 @@ func sessionShow(name string) error {
 	api := s.BaseURL
 	if api == "" || api == vpndetection.DefaultBaseURL {
 		api = "default (" + vpndetection.DefaultBaseURL + ")"
+	} else {
+		api = withoutLogin(api)
 	}
 	fmt.Printf("name        %s\n", name)
 	fmt.Printf("key         %s\n", maskKey(s.Key))
