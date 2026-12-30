@@ -65,6 +65,7 @@ var completions = &complete.Command{
 		"delivery": deliveryCompletions(),
 		"usage":    usageCompletions(),
 		"key":      keyCompletions(),
+		"plans":    takes(jsonFlags, retryFlags),
 		"login":    loginCompletions,
 		"init":     loginCompletions,
 		"logout": {Flags: map[string]complete.Predictor{

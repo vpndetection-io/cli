@@ -33,6 +33,7 @@ func TestCompletionOffersEveryFlagTheHelpLists(t *testing.T) {
 		{"delivery", printHelpDelivery, completions.Sub["delivery"]},
 		{"usage", printHelpUsage, completions.Sub["usage"]},
 		{"key", printHelpKey, completions.Sub["key"]},
+		{"plans", printHelpPlans, completions.Sub["plans"]},
 		{"login", printHelpLogin, completions.Sub["login"]},
 		{"logout", printHelpLogout, completions.Sub["logout"]},
 		{"signup", printHelpSignup, completions.Sub["signup"]},

@@ -67,6 +67,8 @@ func main() {
 		err = cmdUsage()
 	case "key":
 		err = cmdKey()
+	case "plans":
+		err = cmdPlans()
 	case "cache":
 		err = cmdCache()
 	case "config":
@@ -95,7 +97,7 @@ func main() {
 var subcommands = map[string]bool{
 	"myip": true, "bulk": true, "signup": true, "login": true, "init": true, "logout": true,
 	"session": true, "sessions": true, "whoami": true, "entitlement": true,
-	"database": true, "db": true, "delivery": true, "usage": true, "key": true, "cache": true, "config": true,
+	"database": true, "db": true, "delivery": true, "usage": true, "key": true, "plans": true, "cache": true, "config": true,
 	"completion": true, "version": true, "vsn": true, "v": true,
 }
 

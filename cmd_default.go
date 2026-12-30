@@ -59,6 +59,7 @@ Commands:
   delivery    have each new build written to your storage, or sent to a webhook.
   usage       what your organization has used, and the alerts on its quota.
   key         make a narrower API key, or replace or end the one in use.
+  plans       the plans on sale, with a link a person can take one by.
   signup      create an account.
   login       store an API key.
   logout      forget a stored API key.

@@ -233,3 +233,38 @@ func TestParseWhen(t *testing.T) {
 		}
 	}
 }
+
+func TestPlans(t *testing.T) {
+	plan := func(link any) map[string]any {
+		return map[string]any{"key": "starter_1", "name": "Starter", "tier": "starter", "requests_per_month": 100000,
+			"overage_cents_per_1000": nil,
+			"prices":                 []any{map[string]any{"interval": "month", "amount_cents": 1905, "payment_url": link}}}
+	}
+	answer := func(link, blocked any) http.HandlerFunc {
+		return answerWith(http.StatusOK, map[string]any{"rc": "SUCCESS", "currency": "USD", "scheduled": nil,
+			"current": map[string]any{"key": "free", "name": "Free", "interval": nil}, "blocked_by": blocked,
+			"plans": []any{plan(link)}})
+	}
+	const link = "https://app.example.com/billing?plan=starter_1"
+	for _, c := range []struct {
+		answer http.HandlerFunc
+		args   []string
+		want   []string
+	}{
+		{answer(link, nil), []string{"plans"}, []string{"starter_1", "100,000", "19.05 USD a month", "your plan  Free"}},
+		{answer(link, nil), []string{"plans", "STARTER_1"}, []string{"19.05 USD a month\n  " + link}},
+		// With nothing to pay for, every link is null.
+		{answer(nil, "BILLING"), []string{"plans", "starter_1"}, []string{"no link\n", "Billing in the console"}},
+		{answer(nil, "MANAGED"), []string{"plans"}, []string{"bought in a marketplace"}},
+	} {
+		stdout, stderr, _ := runAccount(t, c.answer, nil, c.args...)
+		for _, want := range c.want {
+			if !strings.Contains(stdout, want) {
+				t.Errorf("%v: printed %q and %q, want %q", c.args, stdout, stderr, want)
+			}
+		}
+	}
+	if _, stderr, _ := runAccount(t, answer(link, nil), nil, "plans", "gold"); !strings.Contains(stderr, `no plan "gold"`) {
+		t.Errorf("an unknown plan said %q", stderr)
+	}
+}
