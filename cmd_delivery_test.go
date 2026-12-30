@@ -140,6 +140,25 @@ func TestDeliveryTakesACredentialFromAFileOrTheEnvironment(t *testing.T) {
 	}
 }
 
+// An sftp login is by key or by password, and what was typed is what is sent.
+func TestDeliverySendsTheSFTPLoginTyped(t *testing.T) {
+	answer := destination(map[string]any{"host": "h", "username": "u", "auth": "password"})
+	answer["destination"].(map[string]any)["kind"] = "sftp"
+	ok := answerWith(http.StatusOK, answer)
+	_, stderr, changes := runDelivery(t, ok, nil, "update", destinationID, "auth=key", "--yes")
+	if len(changes) != 1 || !strings.Contains(changes[0], `"auth":"key"`) {
+		t.Errorf("auth=key on a password login: sent %q, said %q", changes, stderr)
+	}
+	_, stderr, changes = runDelivery(t, ok, nil, "add", "sftp", "host=h", "username=u", "auth=Password", "--yes")
+	if len(changes) != 0 || !strings.Contains(stderr, "key or password") {
+		t.Errorf("auth=Password: sent %q, said %q", changes, stderr)
+	}
+	_, _, changes = runDelivery(t, ok, nil, "add", "sftp", "host=h", "username=u", "--yes")
+	if len(changes) != 1 || !strings.Contains(changes[0], `"auth":"key"`) {
+		t.Errorf("no auth: sent %q, want key", changes)
+	}
+}
+
 // A credential typed as a field is refused without being repeated, and so is a
 // field the API would drop without a word.
 func TestDeliveryRefusesAField(t *testing.T) {

@@ -2,7 +2,9 @@ package main
 
 import (
 	"net/http"
+	"net/http/httptest"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -133,6 +135,70 @@ func TestAccountErrorsNameThePermission(t *testing.T) {
 	other := answerWith(http.StatusForbidden, map[string]any{"rc": "KEY_OVER_HTTP"})
 	if _, stderr, _ := runAccount(t, other, nil, "usage", "history"); strings.Contains(stderr, "permission") {
 		t.Errorf("KEY_OVER_HTTP blamed a permission: %q", stderr)
+	}
+}
+
+// A flag the subcommand would ignore, or one an unset shell variable left empty, lets a change through
+// without the limit that was typed.
+func TestAccountRefusesAFlagItWouldIgnore(t *testing.T) {
+	add := []string{"key", "add", "--name", "web", "--scope", "ip.lookup", "--yes"}
+	for want, args := range map[string][]string{
+		"takes no --expires":  {"key", "rotate", "--expires", "90d", "--yes"},
+		"takes no --database": {"delivery", "send", destinationID, "--database", "vpn_ip_v1", "--yes"},
+		"takes no --since":    {"usage", "alerts", "--since", "7d"},
+		"--from is empty":     append(add[:len(add):len(add)], "--from", ""),
+		"--expires is empty":  append(add[:len(add):len(add)], "--expires="),
+		"--key-file is empty": append(add[:len(add):len(add)], "--key-file", ""),
+	} {
+		_, stderr, changes := runAccount(t, answerWith(http.StatusOK, madeKey), nil, args...)
+		if len(changes) != 0 || !strings.Contains(stderr, want) {
+			t.Errorf("%v: sent %q, said %q, want %q", args, changes, stderr, want)
+		}
+	}
+}
+
+// Every subcommand is one completion knows, which is where checkFlags reads its flags.
+func TestCompletionKnowsEveryAccountCommand(t *testing.T) {
+	names := map[string][]string{"key": {"add", "rotate", "revoke"}}
+	for _, c := range deliveryCommands {
+		names["delivery"] = append(names["delivery"], strings.Fields(c.usage)[0])
+	}
+	for _, c := range usageCommands {
+		names["usage"] = append(names["usage"], strings.Fields(c.usage)[0])
+	}
+	for group, subs := range names {
+		for _, sub := range subs {
+			if completions.Sub[group].Sub[sub] == nil {
+				t.Errorf("completion does not know `%s %s`", group, sub)
+			}
+		}
+	}
+}
+
+// Once the old key is dead, a settings file that can't be read is no reason to fail a script that
+// brought its own key and is about to store the new one.
+func TestRotateOutlivesUnreadableSettings(t *testing.T) {
+	isolateConfig(t)
+	path, err := ConfigPath()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := os.MkdirAll(filepath.Dir(path), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(path, []byte("{"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := replaceStoredKey("old", "new"); err == nil {
+		t.Fatal("replaceStoredKey read a broken file")
+	}
+	api := httptest.NewServer(answerWith(http.StatusOK, madeKey))
+	defer api.Close()
+	cmd := exec.Command(os.Args[0], "key", "rotate", "--yes")
+	cmd.Env = append(os.Environ(), "VPNDETECTION_TEST_RUN_MAIN=1", "VPNDETECTION_API_KEY=k-test",
+		"VPNDETECTION_BASE_URL="+api.URL)
+	if out, err := cmd.Output(); err != nil || string(out) != "k-new-secret\n" {
+		t.Errorf("printed %q, err %v; want the new secret and exit 0", out, err)
 	}
 }
 

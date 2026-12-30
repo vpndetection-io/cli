@@ -173,13 +173,18 @@ func (k deliveryKind) takeSecret(r *vpndetection.DeliveryUpdateRequest, o delive
 	name := k.secret
 	if k.id == "sftp" {
 		auth, chosen := r.Config["auth"].(string)
-		if (adding && auth != password) && o.secretFile == "" {
-			// Without one the API makes a key pair, whose public half the server takes.
-			r.Config["auth"] = "key"
-			return nil
+		if chosen && auth != "key" && auth != password {
+			return fmt.Errorf("auth is key or password, not %q", auth)
 		}
-		if chosen && auth != password {
+		if chosen && auth == "key" && o.secretFile != "" {
 			return errors.New("auth=key takes no password; the public key to allow comes with the answer")
+		}
+		if auth == "key" || (adding && !chosen && o.secretFile == "") {
+			// Without a password the API makes a key pair, whose public half the server takes.
+			if adding {
+				r.Config["auth"] = "key"
+			}
+			return nil
 		}
 		name = password
 	}

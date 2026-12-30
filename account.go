@@ -5,10 +5,12 @@ import (
 	"errors"
 	"fmt"
 	"os"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
 
+	"github.com/spf13/pflag"
 	vpndetection "github.com/vpndetection-io/sdk-go/v6"
 	"golang.org/x/term"
 )
@@ -39,6 +41,36 @@ func confirm(question string, yes bool) error {
 		return nil
 	}
 	return errDeclined
+}
+
+// everyCommand is the flags any of these commands may be given.
+var everyCommand = []string{"help", "nocolor", "key", "session", "base-url", "retries", "yes", "json"}
+
+// checkFlags refuses a flag the subcommand does not take, by what completion
+// offers it, and one whose value is empty, as an unset shell variable leaves it.
+// Ignored, either lets a change through without the limit that was typed.
+func checkFlags(group, sub string) error {
+	offered := completions.Sub[group].Sub[sub]
+	var err error
+	pflag.Visit(func(f *pflag.Flag) {
+		if err != nil || slices.Contains(everyCommand, f.Name) {
+			return
+		}
+		if offered == nil || !offers(offered.Flags, "--"+f.Name) {
+			err = fmt.Errorf("`%s %s %s` takes no --%s", progBase, group, sub, f.Name)
+			return
+		}
+		// An alert's name is removed by an empty one.
+		if value := f.Value.String(); (value == "" || value == "[]") && sub != "update-alert" {
+			err = fmt.Errorf("--%s is empty", f.Name)
+		}
+	})
+	return err
+}
+
+func offers(flags flagSet, name string) bool {
+	_, ok := flags[name]
+	return ok
 }
 
 // permission is one a key has only once a person ticks it, as the console names

@@ -141,6 +141,9 @@ func cmdUsage() error {
 	if len(args) < cmd.min || len(args) > cmd.max {
 		return fmt.Errorf("usage: %s usage %s", progBase, cmd.usage)
 	}
+	if err := checkFlags("usage", strings.Fields(cmd.usage)[0]); err != nil {
+		return err
+	}
 
 	fNoCache = true
 	client, err := NewClient()
