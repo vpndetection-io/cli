@@ -114,6 +114,9 @@ func cmdKey() error {
 	if len(args) > 1 {
 		return fmt.Errorf("`%s key %s` takes no argument, and got %q", progBase, args[0], args[1])
 	}
+	if err := checkFlags("key", strings.ToLower(args[0])); err != nil {
+		return err
+	}
 
 	fNoCache = true
 	client, err := NewClient()
@@ -170,7 +173,11 @@ func keyRotate(ctx context.Context, c *Client, o keyOpts) error {
 		return err
 	}
 	stored, saveErr := replaceStoredKey(c.key, made.Key)
-	if saveErr != nil {
+	if _, source := gConfig.ResolveKey(); saveErr != nil && !strings.HasPrefix(source, "session ") {
+		// The key came from outside, so the settings need not hold it, and a script reading the new one
+		// must not take this for a rotation that failed.
+		fmt.Fprintf(os.Stderr, "warn: could not look for the old secret in the sessions stored here: %v\n", saveErr)
+	} else if saveErr != nil {
 		return errors.Join(err, fmt.Errorf(
 			"the key was replaced, but not in the settings here: %w\n`%s login --paste` stores the new one", saveErr, progBase))
 	}
@@ -191,7 +198,8 @@ func keyRevoke(ctx context.Context, c *Client, o keyOpts) error {
 	}
 	fmt.Printf("revoked %s\n", maskKey(c.key))
 	if _, source := gConfig.ResolveKey(); strings.HasPrefix(source, "session ") {
-		fmt.Fprintf(os.Stderr, "%s still holds it; `%s logout` forgets it\n", source, progBase)
+		fmt.Fprintf(os.Stderr, "%s still holds it; `%s session rm %s` forgets it\n",
+			source, progBase, strings.TrimPrefix(source, "session "))
 	}
 	return nil
 }
@@ -204,8 +212,7 @@ func withKeyFile(o keyOpts, make func() (*vpndetection.CreatedAPIKey, error)) (*
 	var file *os.File
 	if o.file != "" {
 		var err error
-		// Exclusive, so it follows no link and is this account's alone from its first byte.
-		if file, err = os.OpenFile(o.file, os.O_CREATE|os.O_EXCL|os.O_WRONLY, 0o600); err != nil {
+		if file, err = createPrivate(o.file); err != nil {
 			return nil, err
 		}
 	}
@@ -260,7 +267,14 @@ func emitKey(made *vpndetection.CreatedAPIKey, inFile bool) error {
 // the old one, and names them. It reads the file as it is now, as touchSession
 // does, so what another terminal stored meanwhile survives.
 func replaceStoredKey(old, secret string) ([]string, error) {
-	cfg, err := LoadConfig()
+	path, err := ConfigPath()
+	if err != nil {
+		return nil, err
+	}
+	cfg, err := readConfig(path)
+	if os.IsNotExist(err) {
+		return nil, nil
+	}
 	if err != nil {
 		return nil, err
 	}

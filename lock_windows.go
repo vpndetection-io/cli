@@ -4,6 +4,7 @@ import (
 	"errors"
 	"fmt"
 	"os"
+	"path/filepath"
 	"runtime"
 	"time"
 	"unsafe"
@@ -135,8 +136,66 @@ func ownedByCurrentUser(handle windows.Handle, path string) error {
 		runtime.KeepAlive(sd)
 		return nil
 	}
+	// A share that gives new files another owner gave it to a run of ours that was cut short, too.
+	if given, err := ownerOfNew(filepath.Dir(path)); err == nil && owner.Equals(given) {
+		runtime.KeepAlive(sd)
+		return nil
+	}
 	runtime.KeepAlive(sd)
 	return fmt.Errorf("%s belongs to another account; remove it, or name another file", path)
+}
+
+// ownerOfNew is who owns a file this process makes in dir.
+func ownerOfNew(dir string) (*windows.SID, error) {
+	probe, err := os.CreateTemp(dir, ".vpndetection-*")
+	if err != nil {
+		return nil, err
+	}
+	defer func() {
+		_ = probe.Close()
+		_ = os.Remove(probe.Name())
+	}()
+	sd, err := windows.GetSecurityInfo(
+		windows.Handle(probe.Fd()), windows.SE_FILE_OBJECT, windows.OWNER_SECURITY_INFORMATION)
+	if err != nil {
+		return nil, err
+	}
+	owner, _, err := sd.Owner()
+	if err != nil {
+		return nil, err
+	}
+	if owner == nil {
+		return nil, errors.ErrUnsupported
+	}
+	out, err := owner.Copy()
+	runtime.KeepAlive(sd)
+	return out, err
+}
+
+// createPrivate makes a new file that this account alone can open, and follows
+// no link. Its permissions are given at its creation, since Go's file mode
+// restricts nobody here and the folder's would be inherited.
+func createPrivate(path string) (*os.File, error) {
+	name, err := windows.UTF16PtrFromString(path)
+	if err != nil {
+		return nil, &os.PathError{Op: "create", Path: path, Err: err}
+	}
+	user, err := windows.GetCurrentProcessToken().GetTokenUser()
+	if err != nil {
+		return nil, err
+	}
+	sd, err := windows.SecurityDescriptorFromString("D:P(A;;FA;;;" + user.User.Sid.String() + ")")
+	if err != nil {
+		return nil, err
+	}
+	attributes := windows.SecurityAttributes{SecurityDescriptor: sd}
+	attributes.Length = uint32(unsafe.Sizeof(attributes))
+	handle, err := windows.CreateFile(name, windows.GENERIC_WRITE, 0, &attributes, windows.CREATE_NEW,
+		windows.FILE_ATTRIBUTE_NORMAL, 0)
+	if err != nil {
+		return nil, &os.PathError{Op: "create", Path: path, Err: err}
+	}
+	return os.NewFile(uintptr(handle), path), nil
 }
 
 func tokenDefaultOwner(tok windows.Token) (*windows.SID, error) {

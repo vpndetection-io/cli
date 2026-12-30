@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"os"
+	"path/filepath"
 	"syscall"
 )
 
@@ -46,10 +47,10 @@ func checkPartFile(file *os.File, path string) error {
 // Run after tryLock so an active download reports "still running" rather than
 // telling the caller to remove it.
 func ownPart(file *os.File, path string) error {
-	return ownPartAs(file, path, os.Geteuid())
+	return ownPartAs(file, path, os.Geteuid(), ownerOfNew)
 }
 
-func ownPartAs(file *os.File, path string, euid int) error {
+func ownPartAs(file *os.File, path string, euid int, ownerOfNew func(dir string) (uint32, error)) error {
 	st, err := file.Stat()
 	if err != nil {
 		return err
@@ -62,12 +63,46 @@ func ownPartAs(file *os.File, path string, euid int) error {
 		return nil
 	}
 	if euid >= 0 && uint64(sys.Uid) != uint64(euid) {
+		// A mount that gives new files another owner gave it to a run of ours that was cut short, too.
+		if owner, err := ownerOfNew(filepath.Dir(path)); err == nil && owner == sys.Uid {
+			return linkedOnce(sys, path)
+		}
 		return fmt.Errorf("%s belongs to another account; remove it, or name another file", path)
 	}
+	return linkedOnce(sys, path)
+}
+
+func linkedOnce(sys *syscall.Stat_t, path string) error {
 	if sys.Nlink > 1 {
 		return fmt.Errorf("%s has more than one link; remove it, or name another file", path)
 	}
 	return nil
+}
+
+// ownerOfNew is who owns a file this process makes in dir.
+func ownerOfNew(dir string) (uint32, error) {
+	probe, err := os.CreateTemp(dir, ".vpndetection-*")
+	if err != nil {
+		return 0, err
+	}
+	defer func() {
+		_ = probe.Close()
+		_ = os.Remove(probe.Name())
+	}()
+	st, err := probe.Stat()
+	if err != nil {
+		return 0, err
+	}
+	sys, ok := st.Sys().(*syscall.Stat_t)
+	if !ok {
+		return 0, errors.ErrUnsupported
+	}
+	return sys.Uid, nil
+}
+
+// createPrivate makes a new file that this account alone can open, and follows no link.
+func createPrivate(path string) (*os.File, error) {
+	return os.OpenFile(path, os.O_CREATE|os.O_EXCL|os.O_WRONLY, 0o600)
 }
 
 // syncUnsupported reports whether err is a file system saying it cannot flush.

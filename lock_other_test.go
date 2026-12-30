@@ -52,12 +52,24 @@ func TestOwnPartAsRefusesAnotherOwner(t *testing.T) {
 		t.Error("openShared on an existing path reported created=true, want false")
 	}
 
-	if err := ownPartAs(file, path, os.Geteuid()); err != nil {
+	mine := func(string) (uint32, error) { return uint32(os.Geteuid()), nil }
+	theirs := func(string) (uint32, error) { return uint32(os.Geteuid()) + 1, nil }
+	if err := ownPartAs(file, path, os.Geteuid(), mine); err != nil {
 		t.Fatalf("ownPartAs(self) = %v, want nil", err)
 	}
-	err = ownPartAs(file, path, os.Geteuid()+1)
+	err = ownPartAs(file, path, os.Geteuid()+1, theirs)
 	if err == nil || !strings.Contains(err.Error(), "another account") {
 		t.Errorf("ownPartAs(other) = %v, want another-account refusal", err)
+	}
+	// A mount that gives every new file this owner gave it to a run of ours that was cut short.
+	if err := ownPartAs(file, path, os.Geteuid()+1, mine); err != nil {
+		t.Errorf("ownPartAs(an owner the mount gives) = %v, want nil", err)
+	}
+	if owner, err := ownerOfNew(filepath.Dir(path)); err != nil || owner != uint32(os.Geteuid()) {
+		t.Errorf("ownerOfNew = %d, %v; want %d", owner, err, os.Geteuid())
+	}
+	if left, _ := filepath.Glob(filepath.Join(filepath.Dir(path), ".vpndetection-*")); len(left) != 0 {
+		t.Errorf("ownerOfNew left %v behind", left)
 	}
 }
 
