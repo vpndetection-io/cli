@@ -132,6 +132,7 @@ type deliveryOpts struct {
 func cmdDelivery() error {
 	var o deliveryOpts
 	globalFlags()
+	lookupFlags()
 	pflag.StringSliceVar(&o.databases, "database", nil, "a database to deliver, <id>[:<format>].")
 	pflag.StringVar(&o.name, "name", "", "a label of your own.")
 	pflag.StringVar(&o.mode, "mode", "", "mirror or archive.")
@@ -144,7 +145,6 @@ func cmdDelivery() error {
 	pflag.IntVar(&o.limit, "limit", 0, "how many rows to show.")
 	pflag.BoolVar(&o.yes, "yes", false, "do not ask before a change.")
 	pflag.BoolVarP(&o.json, "json", "j", false, "output JSON.")
-	pflag.IntVar(&fRetries, "retries", -1, "retries per request.")
 	args := parseSubFlags()
 
 	if fHelp || len(args) == 0 {

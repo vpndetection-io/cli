@@ -44,7 +44,8 @@ func confirm(question string, yes bool) error {
 }
 
 // everyCommand is the flags any of these commands may be given.
-var everyCommand = []string{"help", "nocolor", "key", "session", "base-url", "retries", "yes", "json"}
+var everyCommand = []string{"help", "nocolor", "key", "session", "base-url", "nocache", "concurrency",
+	"retries", "yes", "json"}
 
 // checkFlags refuses a flag the subcommand does not take, by what completion
 // offers it, and one whose value is empty, as an unset shell variable leaves it.

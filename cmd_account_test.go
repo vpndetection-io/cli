@@ -157,6 +157,14 @@ func TestAccountRefusesAFlagItWouldIgnore(t *testing.T) {
 	}
 }
 
+// The general flags may come before any command, as `--nocache db list` does.
+func TestAccountTakesTheGeneralFlags(t *testing.T) {
+	list := answerWith(http.StatusOK, map[string]any{"rc": "SUCCESS", "alerts": []any{}, "max": 10})
+	if stdout, stderr, _ := runAccount(t, list, nil, "--nocache", "--concurrency", "2", "usage", "alerts"); !strings.Contains(stdout, "no alerts") {
+		t.Errorf("printed %q, said %q", stdout, stderr)
+	}
+}
+
 // Every subcommand is one completion knows, which is where checkFlags reads its flags.
 func TestCompletionKnowsEveryAccountCommand(t *testing.T) {
 	names := map[string][]string{"key": {"add", "rotate", "revoke"}}

@@ -119,13 +119,13 @@ var usageHints = map[string]string{
 func cmdUsage() error {
 	var o usageOpts
 	globalFlags()
+	lookupFlags()
 	pflag.StringVar(&o.since, "since", "", "start of the period.")
 	pflag.StringVar(&o.until, "until", "", "end of the period, itself left out.")
 	pflag.StringVar(&o.by, "by", "", "a line for each status or key.")
 	pflag.StringVar(&o.name, "name", "", "what the email calls the alert.")
 	pflag.BoolVar(&o.yes, "yes", false, "do not ask before a change.")
 	pflag.BoolVarP(&o.json, "json", "j", false, "output JSON.")
-	pflag.IntVar(&fRetries, "retries", -1, "retries per request.")
 	args := parseSubFlags()
 	o.named = pflag.CommandLine.Changed("name")
 

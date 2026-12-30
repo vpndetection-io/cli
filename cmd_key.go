@@ -87,6 +87,7 @@ var keyHints = map[string]string{
 func cmdKey() error {
 	var o keyOpts
 	globalFlags()
+	lookupFlags()
 	pflag.StringVar(&o.name, "name", "", "what to call the key.")
 	pflag.StringSliceVar(&o.scopes, "scope", nil, "what the key may do.")
 	pflag.StringSliceVar(&o.from, "from", nil, "where the key may be used from.")
