@@ -100,10 +100,13 @@ func TestCreatePrivateIsThisAccountsAlone(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	access := sd.String()
-	if !strings.HasPrefix(access, "D:P") || strings.Count(access, "(") != 1 ||
-		!strings.Contains(access, user.User.Sid.String()) {
-		t.Errorf("the file's access list is %s, want this account alone and nothing inherited", access)
+	// Written out and back, since the text names some accounts by an alias.
+	want, err := windows.SecurityDescriptorFromString("D:P(A;;FA;;;" + user.User.Sid.String() + ")")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if sd.String() != want.String() {
+		t.Errorf("the file's access list is %s, want this account alone and nothing inherited, %s", sd, want)
 	}
 	if again, err := createPrivate(path); err == nil {
 		_ = again.Close()

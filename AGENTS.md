@@ -105,7 +105,7 @@ without one no plan answers it, so a `-` there would blame the plan.
 **What a looked-up server chose never reaches a terminal raw**: `printable` spells
 out the control characters of a banner, a title or a certificate's name in the
 readable block, and in CSV when standard output is a terminal (2.4.0). JSON escapes them
-everywhere (2.5.0, `printableJSON`), which changes nothing it means: `encoding/json` leaves DEL,
+everywhere (2.5.0, `PrintableJSON`), which changes nothing it means: `encoding/json` leaves DEL,
 U+0080 to U+009F and the bidi controls raw. YAML leaves a bidi control raw, which its library
 prints. A field with text of such a server's needs nothing more, unless a new format prints it.
 

@@ -92,7 +92,8 @@ On your side: a role we can take on, which may write to the bucket.
   $ %[2]s > permissions-policy.json
   $ aws iam create-role --role-name %[3]s%[6]s --assume-role-policy-document file://trust-policy.json
   $ aws iam put-role-policy --role-name %[3]s --policy-name vpndetection-delivery --policy-document file://permissions-policy.json
-If the role is there already, in place of create-role:
+If the role is there already, in place of create-role, though it replaces the
+role's whole trust policy: put what that one lists into the file first.
   $ aws iam update-assume-role-policy --role-name %[3]s --policy-document file://trust-policy.json
 
 trust-policy.json:
