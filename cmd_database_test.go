@@ -6,6 +6,7 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"errors"
+	"fmt"
 	"io"
 	"net/http"
 	"net/http/httptest"
@@ -335,6 +336,125 @@ func TestADownloadThatCannotMoveIsKept(t *testing.T) {
 	}
 	if got, err := os.ReadFile(out + ".unchecked"); err != nil || string(got) != string(a) {
 		t.Errorf("the kept file holds %q (%v), want %q", got, err, a)
+	}
+}
+
+// When .unchecked is blocked too, keep moves the download to another free name
+// so the next run does not truncate it, and warns if every move fails.
+func TestADownloadFallsBackWhenUncheckedIsBlocked(t *testing.T) {
+	a := []byte("build a")
+	out := filepath.Join(t.TempDir(), "x.csv.gz")
+	for _, blocked := range []string{out, out + ".unchecked"} {
+		if err := os.MkdirAll(filepath.Join(blocked, "full"), 0o755); err != nil {
+			t.Fatal(err)
+		}
+	}
+	f := &fakeFiles{file: a, sums: []string{sum256(a)}}
+	err := dbDownload(context.Background(), f, "x_v1", "csvgz", out, false, false)
+	wantPath := out + ".unchecked.1"
+	if err == nil || !strings.Contains(err.Error(), "it is at "+wantPath) {
+		t.Fatalf("ended with %v, want it to say it is at %s", err, wantPath)
+	}
+	f = &fakeFiles{sums: []string{sum256(a)}, failed: errors.New("connection refused")}
+	if err := dbDownload(context.Background(), f, "x_v1", "csvgz", out, false, false); err == nil {
+		t.Error("a failed download passed")
+	}
+	if got, err := os.ReadFile(wantPath); err != nil || string(got) != string(a) {
+		t.Errorf("the kept file at %s holds %q (%v), want %q", wantPath, got, err, a)
+	}
+
+	// When no fallback name is free either, the message says the next download will overwrite .part.
+	out2 := filepath.Join(t.TempDir(), "y.csv.gz")
+	for _, blocked := range []string{out2, out2 + ".unchecked"} {
+		if err := os.MkdirAll(filepath.Join(blocked, "full"), 0o755); err != nil {
+			t.Fatal(err)
+		}
+	}
+	for i := 1; i <= 100; i++ {
+		if err := os.WriteFile(fmt.Sprintf("%s.unchecked.%d", out2, i), []byte("x"), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	f = &fakeFiles{file: a, sums: []string{sum256(a)}}
+	err = dbDownload(context.Background(), f, "x_v1", "csvgz", out2, false, false)
+	if err == nil || !strings.Contains(err.Error(), out2+".part") || !strings.Contains(err.Error(), "will overwrite it") {
+		t.Errorf("ended with %v, want it to warn that the next download will overwrite %s.part", err, out2)
+	}
+}
+
+// A hard link at the .part path would have Truncate empty the linked file, so
+// openPart refuses any file with more than one link.
+func TestDownloadRefusesAHardLink(t *testing.T) {
+	dir := t.TempDir()
+	out, theirs := filepath.Join(dir, "x.csv.gz"), filepath.Join(dir, "theirs")
+	if err := os.WriteFile(theirs, []byte("theirs"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Link(theirs, out+".part"); err != nil {
+		t.Skip(err)
+	}
+	f := &fakeFiles{file: []byte("build a"), sums: []string{sum256([]byte("build a"))}}
+	err := dbDownload(context.Background(), f, "x_v1", "csvgz", out, false, false)
+	if err == nil || !strings.Contains(err.Error(), "more than one link") {
+		t.Fatalf("download through a hard link ended with %v, want a refusal", err)
+	}
+	if got, err := os.ReadFile(theirs); err != nil || string(got) != "theirs" {
+		t.Errorf("the hard-linked file holds %q (%v), want it untouched", got, err)
+	}
+}
+
+// In a shared folder, a pre-created .part owned by another account can still be
+// rewritten by its owner after verification, so openPart refuses it.
+func TestDownloadRefusesAnotherOwnersPart(t *testing.T) {
+	if runtime.GOOS == "windows" || os.Geteuid() != 0 {
+		t.Skip("needs root on Unix to create a file owned by another account")
+	}
+	dir := t.TempDir()
+	out := filepath.Join(dir, "x.csv.gz")
+	if err := os.WriteFile(out+".part", []byte("theirs"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Chown(out+".part", 65534, 65534); err != nil {
+		t.Fatal(err)
+	}
+	f := &fakeFiles{file: []byte("build a"), sums: []string{sum256([]byte("build a"))}}
+	err := dbDownload(context.Background(), f, "x_v1", "csvgz", out, false, false)
+	if err == nil || !strings.Contains(err.Error(), "another account") {
+		t.Fatalf("download into another account's .part ended with %v, want a refusal", err)
+	}
+	if got, err := os.ReadFile(out + ".part"); err != nil || string(got) != "theirs" {
+		t.Errorf("the other account's file holds %q (%v), want it untouched", got, err)
+	}
+}
+
+// While another account holds the lock on .part in a shared folder, report that
+// a download is still running instead of telling the caller to remove it.
+func TestLockedPartOfAnotherOwnerReportsStillRunning(t *testing.T) {
+	if runtime.GOOS == "windows" || os.Geteuid() != 0 {
+		t.Skip("needs root on Unix to lock a file owned by another account")
+	}
+	dir := t.TempDir()
+	out := filepath.Join(dir, "x.csv.gz")
+	part := out + ".part"
+	if err := os.WriteFile(part, []byte("in progress"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Chown(part, 65534, 65534); err != nil {
+		t.Fatal(err)
+	}
+	holder, err := os.OpenFile(part, os.O_RDWR, 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer holder.Close()
+	if locked, err := tryLock(holder); err != nil || !locked {
+		t.Fatalf("tryLock(holder) = %v, %v", locked, err)
+	}
+
+	f := &fakeFiles{file: []byte("build a"), sums: []string{sum256([]byte("build a"))}}
+	err = dbDownload(context.Background(), f, "x_v1", "csvgz", out, false, false)
+	if err == nil || !strings.Contains(err.Error(), "another download to "+out) {
+		t.Fatalf("ended with %v, want still-running refusal", err)
 	}
 }
 
