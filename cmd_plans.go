@@ -114,15 +114,21 @@ func showPlan(r *vpndetection.BillingPlans, key string, asJSON bool) error {
 			continue
 		}
 		if asJSON {
-			return emitJSON(p)
+			// The whole answer, which says what currency it is in and why a link is missing.
+			one := *r
+			one.Plans = []vpndetection.BillingPlan{p}
+			return emitJSON(one)
 		}
 		fmt.Printf("%s (%s), %s lookups a month\n", p.Name, p.Key, humanCount(p.RequestsPerMonth))
 		for _, price := range p.Prices {
-			link := "no link: your organization has this one"
-			if price.PaymentURL != nil {
+			link := "no link"
+			switch {
+			case price.PaymentURL != nil:
 				link = *price.PaymentURL
-			} else if r.BlockedBy != nil {
-				link = "no link"
+			case p.Key == r.Current.Key && price.Interval == deref(r.Current.Interval):
+				link = "no link: your organization has this one"
+			case r.Scheduled != nil && p.Key == r.Scheduled.Key && price.Interval == deref(r.Scheduled.Interval):
+				link = "no link: your organization moves to this one"
 			}
 			fmt.Printf("\n%s\n  %s\n", priceText(r.Currency, price), link)
 		}

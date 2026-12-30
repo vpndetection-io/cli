@@ -177,12 +177,16 @@ func keyRotate(ctx context.Context, c *Client, o keyOpts) error {
 	if _, source := gConfig.ResolveKey(); saveErr != nil && !strings.HasPrefix(source, "session ") {
 		// The key came from outside, so the settings need not hold it, and a script reading the new one
 		// must not take this for a rotation that failed.
-		fmt.Fprintf(os.Stderr, "warn: could not look for the old secret in the sessions stored here: %v\n", saveErr)
+		held := "any session stored here that holds the old secret still does"
+		if len(stored) > 0 {
+			held = "session " + strings.Join(stored, ", ") + " still holds the old secret"
+		}
+		fmt.Fprintf(os.Stderr, "warn: the settings here could not be changed, so %s: %v\n", held, saveErr)
 	} else if saveErr != nil {
 		return errors.Join(err, fmt.Errorf(
 			"the key was replaced, but not in the settings here: %w\n`%s login --paste` stores the new one", saveErr, progBase))
 	}
-	if len(stored) > 0 {
+	if saveErr == nil && len(stored) > 0 {
 		fmt.Fprintf(os.Stderr, "the new secret is stored in session %s\n", strings.Join(stored, ", "))
 	}
 	fmt.Fprintln(os.Stderr, "the old secret stops working within seconds: put the new one wherever it is used")

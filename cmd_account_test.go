@@ -146,6 +146,8 @@ func TestAccountRefusesAFlagItWouldIgnore(t *testing.T) {
 		"takes no --expires":  {"key", "rotate", "--expires", "90d", "--yes"},
 		"takes no --database": {"delivery", "send", destinationID, "--database", "vpn_ip_v1", "--yes"},
 		"takes no --since":    {"usage", "alerts", "--since", "7d"},
+		"--key is empty":      {"key", "revoke", "--yes", "--key", ""},
+		"--session is empty":  {"delivery", "delete", destinationID, "--yes", "--session="},
 		"--from is empty":     append(add[:len(add):len(add)], "--from", ""),
 		"--expires is empty":  append(add[:len(add):len(add)], "--expires="),
 		"--key-file is empty": append(add[:len(add):len(add)], "--key-file", ""),
@@ -255,6 +257,8 @@ func TestPlans(t *testing.T) {
 		{answer(link, nil), []string{"plans", "STARTER_1"}, []string{"19.05 USD a month\n  " + link}},
 		// With nothing to pay for, every link is null.
 		{answer(nil, "BILLING"), []string{"plans", "starter_1"}, []string{"no link\n", "Billing in the console"}},
+		{answer(nil, nil), []string{"plans", "starter_1"}, []string{"19.05 USD a month\n  no link\n"}},
+		{answer(nil, "BILLING"), []string{"plans", "starter_1", "--json"}, []string{`"currency": "USD"`, `"blocked_by": "BILLING"`}},
 		{answer(nil, "MANAGED"), []string{"plans"}, []string{"bought in a marketplace"}},
 	} {
 		stdout, stderr, _ := runAccount(t, c.answer, nil, c.args...)

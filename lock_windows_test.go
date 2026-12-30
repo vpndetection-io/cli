@@ -101,7 +101,7 @@ func TestCreatePrivateIsThisAccountsAlone(t *testing.T) {
 		t.Fatal(err)
 	}
 	// Written out and back, since the text names some accounts by an alias.
-	want, err := windows.SecurityDescriptorFromString("D:P(A;;FA;;;" + user.User.Sid.String() + ")")
+	want, err := windows.SecurityDescriptorFromString(privateAccess(user.User.Sid))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -111,6 +111,25 @@ func TestCreatePrivateIsThisAccountsAlone(t *testing.T) {
 	if again, err := createPrivate(path); err == nil {
 		_ = again.Close()
 		t.Error("createPrivate opened a file that was already there")
+	}
+	if _, err := os.ReadFile(path); err != nil {
+		t.Errorf("the account that made the file can't read it: %v", err)
+	}
+}
+
+// A link planted under the name, to a file that isn't there yet, would have the secret written there.
+func TestCreatePrivateFollowsNoLink(t *testing.T) {
+	dir := t.TempDir()
+	target, link := filepath.Join(dir, "theirs"), filepath.Join(dir, "web.key")
+	if err := os.Symlink(target, link); err != nil {
+		t.Skip(err)
+	}
+	if file, err := createPrivate(link); err == nil {
+		_ = file.Close()
+		t.Error("createPrivate opened a link")
+	}
+	if _, err := os.Lstat(target); !os.IsNotExist(err) {
+		t.Errorf("createPrivate made the link's target: %v", err)
 	}
 }
 

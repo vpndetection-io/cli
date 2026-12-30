@@ -172,6 +172,13 @@ func ownerOfNew(dir string) (*windows.SID, error) {
 	return out, err
 }
 
+// privateAccess is an access list for one account and the file's owner, with
+// nothing inherited. The owner is that account, but a share signed in to as
+// somebody else knows it by another name.
+func privateAccess(account *windows.SID) string {
+	return "D:P(A;;FA;;;OW)(A;;FA;;;" + account.String() + ")"
+}
+
 // createPrivate makes a new file that this account alone can open, and follows
 // no link. Its permissions are given at its creation, since Go's file mode
 // restricts nobody here and the folder's would be inherited.
@@ -184,14 +191,14 @@ func createPrivate(path string) (*os.File, error) {
 	if err != nil {
 		return nil, err
 	}
-	sd, err := windows.SecurityDescriptorFromString("D:P(A;;FA;;;" + user.User.Sid.String() + ")")
+	sd, err := windows.SecurityDescriptorFromString(privateAccess(user.User.Sid))
 	if err != nil {
 		return nil, err
 	}
 	attributes := windows.SecurityAttributes{SecurityDescriptor: sd}
 	attributes.Length = uint32(unsafe.Sizeof(attributes))
 	handle, err := windows.CreateFile(name, windows.GENERIC_WRITE, 0, &attributes, windows.CREATE_NEW,
-		windows.FILE_ATTRIBUTE_NORMAL, 0)
+		windows.FILE_ATTRIBUTE_NORMAL|windows.FILE_FLAG_OPEN_REPARSE_POINT, 0)
 	if err != nil {
 		return nil, &os.PathError{Op: "create", Path: path, Err: err}
 	}

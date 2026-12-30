@@ -49,20 +49,21 @@ var everyCommand = []string{"help", "nocolor", "key", "session", "base-url", "no
 
 // checkFlags refuses a flag the subcommand does not take, by what completion
 // offers it, and one whose value is empty, as an unset shell variable leaves it.
-// Ignored, either lets a change through without the limit that was typed.
+// Ignored, either lets a change through without the limit that was typed, or
+// with another key than the one meant.
 func checkFlags(group, sub string) error {
 	offered := completions.Sub[group].Sub[sub]
 	var err error
 	pflag.Visit(func(f *pflag.Flag) {
-		if err != nil || slices.Contains(everyCommand, f.Name) {
+		if err != nil {
 			return
 		}
-		if offered == nil || !offers(offered.Flags, "--"+f.Name) {
+		if !slices.Contains(everyCommand, f.Name) && (offered == nil || !offers(offered.Flags, "--"+f.Name)) {
 			err = fmt.Errorf("`%s %s %s` takes no --%s", progBase, group, sub, f.Name)
 			return
 		}
 		// An alert's name is removed by an empty one.
-		if value := f.Value.String(); (value == "" || value == "[]") && sub != "update-alert" {
+		if value := strings.TrimSpace(f.Value.String()); (value == "" || value == "[]") && (f.Name != "name" || sub != "update-alert") {
 			err = fmt.Errorf("--%s is empty", f.Name)
 		}
 	})
