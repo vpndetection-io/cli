@@ -2,6 +2,24 @@
 
 What each release changed for you, newest first. Each line is a commit's summary, linked to its full description and diff. Releases before 1.3.2 are described by the commits between their tags.
 
+## 2.6.0 - 2026-12-30
+
+### Features
+
+- `delivery` has each new build of a database written to your bucket or server, or announced to a webhook: add a destination, see what to set up on your side, test it, start it and follow it ([`897bbfa`](https://github.com/vpndetection-io/cli/commit/897bbfac489ff866a3d8902a3d017ad9a2f9ccf7))
+- `usage` counts and ranks your organization's requests, and manages the emails it gets as it nears its quota ([`897bbfa`](https://github.com/vpndetection-io/cli/commit/897bbfac489ff866a3d8902a3d017ad9a2f9ccf7))
+- `key` makes an API key that may do less than the one in use, and rotates or revokes that one ([`897bbfa`](https://github.com/vpndetection-io/cli/commit/897bbfac489ff866a3d8902a3d017ad9a2f9ccf7))
+
+### Fixes
+
+- Leave the user and password of a --base-url out of `whoami`, `session list`, `session show` and the warning for an unknown --session, which printed them ([`a0225ae`](https://github.com/vpndetection-io/cli/commit/a0225ae41e157fbe30587da533c1133185051678))
+- Refuse to download into a `.part` file that another account made or that is a hard link, since its owner could change the file after it was checked ([`7d4495a`](https://github.com/vpndetection-io/cli/commit/7d4495ac4aac2c9e2029938d8432064b52441689))
+- On Windows, keep a finished download in a shared folder that can't flush a file to disk, where it was deleted ([`7d4495a`](https://github.com/vpndetection-io/cli/commit/7d4495ac4aac2c9e2029938d8432064b52441689))
+- Keep a finished download as `<file>.unchecked.1` when `<file>.unchecked` can't be written, and say so when the next download would overwrite it ([`7d4495a`](https://github.com/vpndetection-io/cli/commit/7d4495ac4aac2c9e2029938d8432064b52441689))
+- On Windows, stop waiting two seconds on every lookup when the settings file is read-only ([`a0225ae`](https://github.com/vpndetection-io/cli/commit/a0225ae41e157fbe30587da533c1133185051678))
+- Follow no redirect that would turn a change into a read, or send it to another host ([`e9965cf`](https://github.com/vpndetection-io/cli/commit/e9965cff96acd90f07f12f5552bba5704080f569))
+- Say what to percent-encode when a --base-url is refused for a bare @ ([`ade9c03`](https://github.com/vpndetection-io/cli/commit/ade9c0377c5d76ab5cba456a88bc817895697541))
+
 ## 2.5.0 - 2026-12-28
 
 ### Features
