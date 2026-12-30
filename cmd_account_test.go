@@ -1,0 +1,161 @@
+package main
+
+import (
+	"net/http"
+	"os"
+	"path/filepath"
+	"strings"
+	"testing"
+	"time"
+)
+
+const alertID = "0b0f2a56-4c37-4d5c-9a0e-0d3a5f6f4c11"
+
+var madeKey = map[string]any{
+	"rc": "SUCCESS", "id": "10c2b437-3aa2-4a63-bd17-8e7c8c7f0def", "key": "k-new-secret", "name": "web",
+}
+
+// With nobody to ask, a change that was not told --yes sends nothing.
+func TestAccountChangesNothingUnasked(t *testing.T) {
+	for _, args := range [][]string{
+		{"usage", "add-alert", "90"},
+		{"usage", "update-alert", alertID, "80"},
+		{"usage", "delete-alert", alertID},
+		{"key", "add", "--name", "web", "--scope", "ip.lookup"},
+		{"key", "rotate"},
+		{"key", "revoke"},
+	} {
+		_, stderr, changes := runAccount(t, answerWith(http.StatusOK, madeKey), nil, args...)
+		if len(changes) != 0 || !strings.Contains(stderr, "--yes") {
+			t.Errorf("%v: sent %q, said %q", args, changes, stderr)
+		}
+	}
+}
+
+func TestAccountSendsWhatWasTyped(t *testing.T) {
+	alert := map[string]any{"rc": "SUCCESS", "alert": map[string]any{
+		"id": alertID, "threshold_pct": 80, "name": "", "label": "80%",
+		"created": "2026-12-29T08:00:00Z", "updated": "2026-12-29T08:00:00Z",
+	}}
+	for _, c := range []struct {
+		answer map[string]any
+		args   []string
+		want   string
+	}{
+		{alert, []string{"usage", "add-alert", "80%"}, `POST /api/v1/iam/usage/alerts {"threshold_pct":80}`},
+		// An empty name removes it, so it is sent, and a name not given is not.
+		{alert, []string{"usage", "update-alert", alertID, "--name", ""},
+			`PUT /api/v1/iam/usage/alerts/` + alertID + ` {"name":""}`},
+		{alert, []string{"usage", "update-alert", alertID, "80"},
+			`PUT /api/v1/iam/usage/alerts/` + alertID + ` {"threshold_pct":80}`},
+		{madeKey, []string{"key", "add", "--name", "web", "--scope", "ip.lookup,db.download", "--from", "203.0.113.0/24",
+			"--expires", "2027-04-01"},
+			`POST /api/v1/iam/apikeys {"name":"web","allowed_scopes":["ip.lookup","db.download"],` +
+				`"allowed_cidrs":["203.0.113.0/24"],"expires":"2027-04-01T00:00:00Z"}`},
+	} {
+		_, stderr, changes := runAccount(t, answerWith(http.StatusOK, c.answer), nil, append(c.args, "--yes")...)
+		if len(changes) != 1 || changes[0] != c.want {
+			t.Errorf("%v: sent %q, want %q\n%s", c.args, changes, c.want, stderr)
+		}
+	}
+}
+
+// The new secret goes to the file or to standard output, never both, and an
+// existing file is refused before a key is made or replaced.
+func TestKeyFileHoldsTheSecret(t *testing.T) {
+	ok := answerWith(http.StatusOK, madeKey)
+	for _, args := range [][]string{
+		{"key", "rotate", "--yes"},
+		{"key", "rotate", "--yes", "--json"},
+		{"key", "add", "--name", "web", "--scope", "ip.lookup", "--yes"},
+	} {
+		if stdout, _, _ := runAccount(t, ok, nil, args...); !strings.Contains(stdout, "k-new-secret") {
+			t.Errorf("%v printed %q, want the secret", args, stdout)
+		}
+		file := filepath.Join(t.TempDir(), "key")
+		stdout, stderr, _ := runAccount(t, ok, nil, append(args, "--key-file", file)...)
+		if strings.Contains(stdout+stderr, "k-new-secret") {
+			t.Errorf("%v with a file printed the secret: %q %q", args, stdout, stderr)
+		}
+		if body, err := os.ReadFile(file); err != nil || string(body) != "k-new-secret\n" {
+			t.Errorf("%v: the file holds %q, err %v", args, body, err)
+		}
+		if _, _, changes := runAccount(t, ok, nil, append(args, "--key-file", file)...); len(changes) != 0 {
+			t.Errorf("%v over an existing file sent %q", args, changes)
+		}
+	}
+	// A refusal leaves no empty file behind.
+	file := filepath.Join(t.TempDir(), "key")
+	runAccount(t, answerWith(http.StatusForbidden, map[string]any{"rc": "EXCEEDS_KEY"}), nil,
+		"key", "rotate", "--yes", "--key-file", file)
+	if _, err := os.Stat(file); !os.IsNotExist(err) {
+		t.Errorf("a refused rotation left %s, err %v", file, err)
+	}
+}
+
+// Every session that holds the rotated key gets its new secret, and no other.
+func TestRotateReplacesTheStoredKey(t *testing.T) {
+	isolateConfig(t)
+	cfg := NewConfig()
+	for name, key := range map[string]string{"laptop": "old", "same": "old", "other": "theirs"} {
+		cfg.Sessions[name] = &Session{Key: key, Created: time.Now()}
+	}
+	if err := SaveConfig(cfg); err != nil {
+		t.Fatal(err)
+	}
+	stored, err := replaceStoredKey("old", "new")
+	if err != nil || strings.Join(stored, " ") != "laptop same" {
+		t.Errorf("stored in %q, err %v", stored, err)
+	}
+	if cfg, err = LoadConfig(); err != nil {
+		t.Fatal(err)
+	}
+	for name, want := range map[string]string{"laptop": "new", "same": "new", "other": "theirs"} {
+		if got := cfg.Sessions[name].Key; got != want {
+			t.Errorf("session %s holds %q, want %q", name, got, want)
+		}
+	}
+}
+
+func TestAccountErrorsNameThePermission(t *testing.T) {
+	forbidden := answerWith(http.StatusForbidden, map[string]any{"rc": "FORBIDDEN"})
+	for want, args := range map[string][]string{
+		"'See usage'":            {"usage", "history"},
+		"'Manage usage alerts'":  {"usage", "delete-alert", alertID, "--yes"},
+		"'Make narrower keys'":   {"key", "revoke", "--yes"},
+		"'Manage database deliv": {"delivery", "list"},
+	} {
+		if _, stderr, _ := runAccount(t, forbidden, nil, args...); !strings.Contains(stderr, want) {
+			t.Errorf("%v: said %q, want %s", args, stderr, want)
+		}
+	}
+	// Another 403 is not about a permission, and its code says what it is about.
+	other := answerWith(http.StatusForbidden, map[string]any{"rc": "KEY_OVER_HTTP"})
+	if _, stderr, _ := runAccount(t, other, nil, "usage", "history"); strings.Contains(stderr, "permission") {
+		t.Errorf("KEY_OVER_HTTP blamed a permission: %q", stderr)
+	}
+}
+
+func TestParseWhen(t *testing.T) {
+	for text, want := range map[string]string{
+		"2027-04-01":                "2027-04-01T00:00:00Z",
+		"2027-04-01T09:00:00Z":      "2027-04-01T09:00:00Z",
+		"2027-04-01T09:00:00+05:00": "2027-04-01T09:00:00+05:00",
+	} {
+		if got, err := parseWhen("--since", text, -1); err != nil || got.Format(time.RFC3339) != want {
+			t.Errorf("%q read as %v, err %v; want %s", text, got, err, want)
+		}
+	}
+	for _, direction := range []int{-1, 1} {
+		got, err := parseWhen("--since", "30d", direction)
+		want := time.Now().AddDate(0, 0, 30*direction)
+		if err != nil || got.Sub(want).Abs() > time.Minute {
+			t.Errorf("30d in direction %d read as %v, err %v; want about %v", direction, got, err, want)
+		}
+	}
+	for _, text := range []string{"yesterday", "30", "0d", "-3d", "2027-13-01"} {
+		if got, err := parseWhen("--since", text, -1); err == nil {
+			t.Errorf("%q read as %v, want it refused", text, got)
+		}
+	}
+}

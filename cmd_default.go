@@ -56,6 +56,9 @@ Commands:
   myip        look up the address you are coming from.
   bulk        look up many addresses, always in the machine format.
   database    list, inspect and download the licensed datasets.
+  delivery    have each new build written to your storage, or sent to a webhook.
+  usage       what your organization has used, and the alerts on its quota.
+  key         make a narrower API key, or replace or end the one in use.
   signup      create an account.
   login       store an API key.
   logout      forget a stored API key.

@@ -14,6 +14,7 @@ import (
 	"time"
 
 	"github.com/spf13/pflag"
+	"github.com/vpndetection-io/cli/v2/lib"
 	vpndetection "github.com/vpndetection-io/sdk-go/v6"
 )
 
@@ -523,7 +524,10 @@ func sha256Of(file *os.File) (string, error) {
 // emitJSON prints a value indented, which is how this API's own responses are
 // served and how a person reads one in a terminal.
 func emitJSON(v any) error {
-	enc := json.NewEncoder(os.Stdout)
-	enc.SetIndent("", "  ")
-	return enc.Encode(v)
+	body, err := json.MarshalIndent(v, "", "  ")
+	if err != nil {
+		return err
+	}
+	_, err = fmt.Printf("%s\n", lib.PrintableJSON(body))
+	return err
 }

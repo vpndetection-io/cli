@@ -191,7 +191,45 @@ vpndetection db download tor_ip_v1 --format mmdb tor.mmdb
 
 That puts the Tor nodes we know of in one file, for a server that shouldn't ask us about each visitor. Without `--format mmdb` you get a gzipped CSV. Tor IP, Relay IP and Relay Provider are open to every organization under [CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/). `vpndetection db list` prints the rest and which of them you're licensed for, and [an evaluation](https://vpndetection.io/contact?purpose=evaluation&subject=Evaluation+license&utm_source=readme&utm_medium=referral&utm_campaign=cli) gets you one to try. The key needs the **Download databases** permission, which the console's first key has.
 
-The new file takes the old one's place only once it's complete and matches our SHA-256, so a night that goes wrong leaves you with yesterday's. (When the checksum itself can't be fetched, the command warns you and puts the file in place unchecked. When the file doesn't match and we can't be asked again, it waits beside the old one as `tor.mmdb.unchecked`. A second download to the same file is refused while the first is still running.) [The two lines of cron](https://docs.vpndetection.io/get-started/databases?utm_source=readme&utm_medium=referral&utm_campaign=cli#replace-them-every-night) for that are written out in our docs. `db metadata` says what's in a file, `db downloads` lists what your organization fetched lately, refusals too, and `db url` prints a link for `curl`.
+The new file takes the old one's place only once it's complete and matches our SHA-256, so a night that goes wrong leaves you with yesterday's. (When the checksum itself can't be fetched, the command warns you and puts the file in place unchecked. When the file doesn't match and we can't be asked again, it waits beside the old one as `tor.mmdb.unchecked`, or `tor.mmdb.unchecked.1` if something is in the way. A second download to the same file is refused while the first is still running.) [The two lines of cron](https://docs.vpndetection.io/get-started/databases?utm_source=readme&utm_medium=referral&utm_campaign=cli#replace-them-every-night) for that are written out in our docs. `db metadata` says what's in a file, `db downloads` lists what your organization fetched lately, refusals too, and `db url` prints a link for `curl`.
+
+## Have the new file sent to you
+
+With cron, your server asks for the file. A delivery works the other way: we write each new build into your bucket or onto your server, or call a webhook when there is one. Amazon S3 and what is compatible with it, Google Cloud Storage, Azure, SFTP and FTPS all work.
+
+```console
+$ vpndetection delivery add gcs bucket=acme-data prefix=ip --database tor_ip_v1:mmdb --name Lake
+Add "Lake" (gcs) as a draft: bucket=acme-data, prefix=ip, name=Lake, databases tor_ip_v1:mmdb? [y/N] y
+added "Lake", a draft: nothing is delivered until you activate it
+...
+$ vpndetection delivery test <id>
+$ vpndetection delivery activate <id>
+$ vpndetection delivery history <id>
+```
+
+What `add` prints in place of the dots is your half of the work, ready to paste: the policies for an AWS role, the grant for a Google bucket, the SSH key to allow. `delivery test` then writes a small file there and deletes it, or says which step failed. `vpndetection delivery --help` lists what each kind of place needs. Its password or secret key comes from `--secret-file`, from `VPNDETECTION_DELIVERY_SECRET` or from a prompt, and never from an argument, since your shell keeps those.
+
+The key needs **Manage database delivery**, which no key has until someone who manages deliveries ticks it [in the console](https://app.vpndetection.io/api/keys?utm_source=readme&utm_medium=referral&utm_campaign=cli). [What ends up in your bucket, and in which order](https://docs.vpndetection.io/integrations/database-delivery?utm_source=readme&utm_medium=referral&utm_campaign=cli), is in our docs.
+
+## Before the quota runs out
+
+```bash
+vpndetection usage history --since 7d
+vpndetection usage top key
+vpndetection usage add-alert 90
+```
+
+The first counts your organization's requests hour by hour, the second says which key made them, and the third has us email everyone in the organization once 90% of the quota is used. `usage top` also ranks countries, networks and the databases your addresses were found in. Reading takes a key with **See usage**, and changing an alert one with **Manage usage alerts**.
+
+## A smaller key for each server
+
+```bash
+vpndetection key add --name web --scope ip.lookup --from 203.0.113.0/24 --key-file web.key
+```
+
+If that key is stolen, it only looks addresses up, and only from your own network. It's written to a file that your account alone can open. Without `--key-file` it's printed, and then a CI log or an AI agent's transcript keeps it too. `key rotate` gives the key you're using a new secret and stores it in your session here, but every other place that has the old one stops working within seconds. `key revoke` ends it for good. All three take a key with **Make narrower keys**.
+
+Whatever changes something in your organization asks you first. A script or an agent passes `--yes`, and without it the command says what it would have done and stops.
 
 ## Change what it does by default
 

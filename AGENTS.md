@@ -117,6 +117,14 @@ field that is missing for another reason; one the API adds joins it there.
 `vpndetection --session work db list` as a lookup of `--session`. `commandArg`
 skips each value-taking flag's value, so a session named `database` is no command.
 
+**`delivery`, `usage` and `key` change an organization's account** (2.6.0), so each change goes through
+`confirm`: with no terminal and no `--yes` it says what it would do and sends nothing. The API names no
+permission in a `403 FORBIDDEN`, so each command passes `explainAccount` the one it takes. A config is
+replaced whole, so `delivery update` reads the present one and sends it back with what was named changed.
+`key rotate` opens `--key-file` before the request, and prints a secret it can't write there: once the API has
+answered, the old key is dead. `delivery update` never reads `VPNDETECTION_DELIVERY_SECRET`, which a shell
+that ran `add` still holds, since a credential returns the destination to a draft.
+
 **Every SDK client is built with `namedHTTPClient()`**, which puts
 `vpndetection-cli/<version>` ahead of the SDK's `vpndetection-go/<version>` in
 the User-Agent, and keeps the SDK's 30 s timeout, which applies only when no

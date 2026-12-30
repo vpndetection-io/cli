@@ -1,0 +1,206 @@
+package main
+
+import (
+	"encoding/json"
+	"io"
+	"net/http"
+	"net/http/httptest"
+	"os"
+	"os/exec"
+	"path/filepath"
+	"strings"
+	"testing"
+)
+
+const destinationID = "5d2fdfe8-efe8-43e3-8f88-241f835eb307"
+
+// A destination as the API answers it, in the bucket and folder given.
+func destination(config map[string]any) map[string]any {
+	return map[string]any{
+		"rc": "SUCCESS",
+		"destination": map[string]any{
+			"id": destinationID, "kind": "gcs", "name": "Lake", "state": "draft", "next": "test",
+			"target": "gs://acme/ip", "config": config, "mode": "mirror", "retention_days": nil,
+			"files": []any{}, "host_key_fingerprints": []any{}, "paused_reason": nil, "failing_since": nil,
+			"last_error": nil, "last_success": nil, "verified": nil, "set_up_by": nil,
+			"created": "2026-12-29T08:00:00Z", "updated": "2026-12-29T08:00:00Z",
+		},
+		"setup": map[string]any{
+			"service_account": "delivery@example.iam.gserviceaccount.com", "role": "roles/storage.objectUser",
+			"verification_file": map[string]any{"path": "gs://acme/ip/.verify", "contents": "token-1"},
+		},
+	}
+}
+
+// runDelivery runs the command as a shell would, with standard input no
+// terminal, against an API answering with answer. It returns the changes the API was asked
+// for, method, path and body.
+func runDelivery(
+	t *testing.T, answer http.HandlerFunc, env []string, args ...string,
+) (stdout, stderr string, changes []string) {
+	t.Helper()
+	return runAccount(t, answer, env, append([]string{"delivery"}, args...)...)
+}
+
+// runAccount is runDelivery for any command.
+func runAccount(
+	t *testing.T, answer http.HandlerFunc, env []string, args ...string,
+) (stdout, stderr string, changes []string) {
+	t.Helper()
+	isolateConfig(t)
+	api := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.Method != http.MethodGet {
+			body, _ := io.ReadAll(r.Body)
+			changes = append(changes, r.Method+" "+r.URL.Path+" "+string(body))
+		}
+		w.Header().Set("Content-Type", "application/json")
+		answer(w, r)
+	}))
+	defer api.Close()
+	cmd := exec.Command(os.Args[0], args...)
+	cmd.Env = append(os.Environ(), "VPNDETECTION_TEST_RUN_MAIN=1", "VPNDETECTION_API_KEY=k-test",
+		"VPNDETECTION_BASE_URL="+api.URL)
+	cmd.Env = append(cmd.Env, env...)
+	var out, errs strings.Builder
+	cmd.Stdout, cmd.Stderr = &out, &errs
+	_ = cmd.Run()
+	return out.String(), errs.String(), changes
+}
+
+func answerWith(status int, body any) http.HandlerFunc {
+	return func(w http.ResponseWriter, _ *http.Request) {
+		w.WriteHeader(status)
+		_ = json.NewEncoder(w).Encode(body)
+	}
+}
+
+// With nobody to ask, a change that was not told --yes sends nothing.
+func TestDeliveryChangesNothingUnasked(t *testing.T) {
+	ok := answerWith(http.StatusOK, destination(map[string]any{"bucket": "acme"}))
+	for _, args := range [][]string{
+		{"add", "gcs", "bucket=acme"},
+		{"update", destinationID, "prefix=x"},
+		{"activate", destinationID},
+		{"pause", destinationID},
+		{"resume", destinationID},
+		{"send", destinationID},
+		{"resend", destinationID, "msg_1"},
+		{"secret", destinationID, "--rotate"},
+		{"delete", destinationID},
+	} {
+		_, stderr, changes := runDelivery(t, ok, nil, args...)
+		if len(changes) != 0 || !strings.Contains(stderr, "--yes") {
+			t.Errorf("%v: sent %q, said %q", args, changes, stderr)
+		}
+	}
+}
+
+// The API replaces a config whole, so an update of one field sends the others too.
+func TestDeliveryUpdateKeepsTheFieldsNotNamed(t *testing.T) {
+	ok := answerWith(http.StatusOK, destination(map[string]any{"bucket": "acme", "prefix": "ip"}))
+	_, stderr, changes := runDelivery(t, ok, nil, "update", destinationID, "prefix=new", "--retention-days", "all", "--yes")
+	want := `PUT /api/v1/iam/delivery/destinations/` + destinationID +
+		` {"config":{"bucket":"acme","prefix":"new"},"retention_days":null}`
+	if len(changes) != 1 || changes[0] != want {
+		t.Errorf("sent %q, want %q\n%s", changes, want, stderr)
+	}
+}
+
+// The file is compared as it is, so a line break after it would fail the test it is for.
+func TestDeliverySetupPrintsAFileAsItIs(t *testing.T) {
+	ok := answerWith(http.StatusOK, destination(map[string]any{"bucket": "acme"}))
+	if stdout, _, _ := runDelivery(t, ok, nil, "setup", destinationID, "verification_file"); stdout != "token-1" {
+		t.Errorf("printed %q", stdout)
+	}
+}
+
+func TestDeliveryTakesACredentialFromAFileOrTheEnvironment(t *testing.T) {
+	ok := answerWith(http.StatusCreated, destination(map[string]any{}))
+	file := filepath.Join(t.TempDir(), "secret")
+	if err := os.WriteFile(file, []byte("s3cret\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	typed := []string{"add", "s3-compatible", "endpoint=https://s3.example.com", "bucket=acme", "path_style=false",
+		"accessKeyId=AK1", "--yes"}
+	want := `{"kind":"s3_compatible","name":"S3-compatible storage","config":{"bucket":"acme",` +
+		`"endpoint":"https://s3.example.com","pathStyle":false},` +
+		`"secret":{"accessKeyId":"AK1","secretAccessKey":"s3cret"}}`
+	for name, run := range map[string]struct{ env, args []string }{
+		"file":        {nil, append(typed, "--secret-file", file)},
+		"environment": {[]string{"VPNDETECTION_DELIVERY_SECRET=s3cret"}, typed},
+	} {
+		_, stderr, changes := runDelivery(t, ok, run.env, run.args...)
+		if len(changes) != 1 || !strings.HasSuffix(changes[0], " "+want) {
+			t.Errorf("%s: sent %q, want %s\n%s", name, changes, want, stderr)
+		}
+	}
+	if _, stderr, changes := runDelivery(t, ok, nil, typed...); len(changes) != 0 ||
+		!strings.Contains(stderr, "--secret-file") {
+		t.Errorf("without a credential: sent %q, said %q", changes, stderr)
+	}
+}
+
+// A credential typed as a field is refused without being repeated, and so is a
+// field the API would drop without a word.
+func TestDeliveryRefusesAField(t *testing.T) {
+	for _, c := range []struct{ kind, arg, want string }{
+		{"ftps", "password=hunter2", "--secret-file"},
+		{"s3_compatible", "secret_access_key=hunter2", "--secret-file"},
+		{"azure", "sasUrl=hunter2", "--secret-file"},
+		{"gcs", "perfix=ip", "it takes bucket, prefix"},
+		{"sftp", "port=ssh", "port is a number"},
+	} {
+		kind, err := parseKind(c.kind)
+		if err != nil {
+			t.Fatal(err)
+		}
+		_, _, err = kind.parse([]string{c.arg})
+		if err == nil || !strings.Contains(err.Error(), c.want) || strings.Contains(err.Error(), "hunter2") {
+			t.Errorf("%s %s: %v", c.kind, c.arg, err)
+		}
+	}
+}
+
+func TestDeliveryErrorsSayWhatToDo(t *testing.T) {
+	for _, c := range []struct {
+		status int
+		body   map[string]any
+		want   string
+	}{
+		{403, map[string]any{"rc": "FORBIDDEN"}, "ticks it on the key at https://app.vpndetection.io/api/keys"},
+		{404, map[string]any{"rc": "NOT_FOUND"}, "delivery list` shows yours"},
+		{409, map[string]any{"rc": "PAUSED_BY_US"}, "support@vpndetection.io"},
+		{400, map[string]any{"rc": "INVALID", "errors": []string{"url:BAD_URL"}}, "url:BAD_URL"},
+		{429, map[string]any{"rc": "TOO_SOON", "retry_after": "2999-01-01T00:00:00Z"}, "try again in "},
+	} {
+		_, stderr, _ := runDelivery(t, answerWith(c.status, c.body), nil, "test", destinationID)
+		if !strings.Contains(stderr, c.want) || strings.Contains(stderr, "whoami") {
+			t.Errorf("%d %v: %s", c.status, c.body, stderr)
+		}
+	}
+}
+
+// A test that did not pass is a 200, and fails the command.
+func TestDeliveryTestFailsTheCommand(t *testing.T) {
+	failed := answerWith(http.StatusOK, map[string]any{"rc": "SUCCESS", "ok": false, "steps": []any{
+		map[string]any{"step": "write", "ok": false, "code": "ACCESS_DENIED", "detail": "403"}}})
+	stdout, stderr, _ := runDelivery(t, failed, nil, "test", destinationID)
+	if !strings.Contains(stdout, "ACCESS_DENIED") || !strings.Contains(stderr, "err: the test did not pass") {
+		t.Errorf("printed %q and %q", stdout, stderr)
+	}
+}
+
+// A role in a folder has it in its ARN, so a create-role that leaves it out makes another role.
+func TestDeliveryNamesTheRoleItsArnNames(t *testing.T) {
+	for arn, want := range map[string]string{
+		"arn:aws:iam::123456789012:role/delivery":     "create-role --role-name delivery --assume",
+		"arn:aws:iam::123456789012:role/a/b/delivery": "create-role --role-name delivery --path /a/b/ --assume",
+	} {
+		answer := destination(map[string]any{"bucket": "acme", "roleArn": arn})
+		answer["destination"].(map[string]any)["kind"] = "s3"
+		answer["setup"] = map[string]any{"trust_policy": map[string]any{}, "permissions_policy": map[string]any{}}
+		if stdout, _, _ := runDelivery(t, answerWith(http.StatusOK, answer), nil, "get", destinationID); !strings.Contains(stdout, want) {
+			t.Errorf("%s: printed %q, want %q", arn, stdout, want)
+		}
+	}
+}

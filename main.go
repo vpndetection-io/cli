@@ -61,6 +61,12 @@ func main() {
 		err = cmdWhoami()
 	case "database", "db":
 		err = cmdDatabase()
+	case "delivery":
+		err = cmdDelivery()
+	case "usage":
+		err = cmdUsage()
+	case "key":
+		err = cmdKey()
 	case "cache":
 		err = cmdCache()
 	case "config":
@@ -89,7 +95,7 @@ func main() {
 var subcommands = map[string]bool{
 	"myip": true, "bulk": true, "signup": true, "login": true, "init": true, "logout": true,
 	"session": true, "sessions": true, "whoami": true, "entitlement": true,
-	"database": true, "db": true, "cache": true, "config": true,
+	"database": true, "db": true, "delivery": true, "usage": true, "key": true, "cache": true, "config": true,
 	"completion": true, "version": true, "vsn": true, "v": true,
 }
 
@@ -99,6 +105,9 @@ var valueFlags = map[string]bool{
 	"--key": true, "-k": true, "--session": true, "--base-url": true,
 	"--format": true, "--field": true, "-f": true,
 	"--concurrency": true, "--retries": true, "--limit": true, "--user-agent": true,
+	"--database": true, "--name": true, "--mode": true, "--retention-days": true, "--secret-file": true, "--page": true,
+	"--since": true, "--until": true, "--by": true,
+	"--scope": true, "--from": true, "--expires": true, "--key-file": true,
 }
 
 // commandArg is the index in os.Args of the subcommand, or 0 for none.

@@ -149,7 +149,7 @@ func (j *jsonWriter) emit(ip string, v any) error {
 	if err != nil {
 		return err
 	}
-	if _, err := fmt.Fprintf(j.w, "%s  %s: %s", sep, key, printableJSON(body)); err != nil {
+	if _, err := fmt.Fprintf(j.w, "%s  %s: %s", sep, key, PrintableJSON(body)); err != nil {
 		j.err = err
 		return err
 	}
@@ -194,7 +194,7 @@ func (j *jsonlWriter) emit(v any) error {
 	if err != nil {
 		return err
 	}
-	_, err = fmt.Fprintf(j.w, "%s\n", printableJSON(body))
+	_, err = fmt.Fprintf(j.w, "%s\n", PrintableJSON(body))
 	return err
 }
 
@@ -236,7 +236,7 @@ func (c *csvWriter) Write(_ string, v any) error {
 		// apart from "checked, and no".
 		row[i] = rec[col].Text
 		if c.opts.Terminal {
-			row[i] = printable(row[i])
+			row[i] = Printable(row[i])
 		}
 	}
 	return c.w.Write(row)
@@ -399,8 +399,8 @@ func WritePretty(w io.Writer, rec Record, opts Opts) error {
 		case cell.EmptyObject:
 			// A present-but-empty detail object says its flag is false.
 			rendered = faint.Sprint("{}")
-		case text != printable(text):
-			rendered = value.Sprint(printable(text))
+		case text != Printable(text):
+			rendered = value.Sprint(Printable(text))
 		case text == "":
 			// A present empty string, as the provider of a range the dataset
 			// attributes to nobody, is not an empty object.
@@ -422,10 +422,10 @@ func WritePretty(w io.Writer, rec Record, opts Opts) error {
 	return nil
 }
 
-// printable is text with every control character spelled out, as \n or \x1b. A
+// Printable is text with every control character spelled out, as \n or \x1b. A
 // banner, a page's title and a certificate's names are whatever the looked-up
 // server sends, so raw they could drive the terminal, or forge a row.
-func printable(text string) string {
+func Printable(text string) string {
 	if !strings.ContainsFunc(text, hidden) {
 		return text
 	}
@@ -446,10 +446,10 @@ func hidden(r rune) bool {
 	return unicode.IsControl(r) || unicode.Is(unicode.Bidi_Control, r)
 }
 
-// printableJSON is body with the control characters encoding/json leaves raw
+// PrintableJSON is body with the control characters encoding/json leaves raw
 // written as \u escapes, which any reader of JSON takes for the same text. The
 // ones below DEL it has escaped itself, bar the newlines it indents with.
-func printableJSON(body []byte) []byte {
+func PrintableJSON(body []byte) []byte {
 	raw := func(r rune) bool { return r >= unicode.MaxASCII && hidden(r) }
 	if !bytes.ContainsFunc(body, raw) {
 		return body
