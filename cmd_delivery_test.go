@@ -157,6 +157,13 @@ func TestDeliverySendsTheSFTPLoginTyped(t *testing.T) {
 	if len(changes) != 1 || !strings.Contains(changes[0], `"auth":"key"`) {
 		t.Errorf("no auth: sent %q, want key", changes)
 	}
+	// Setting VPNDETECTION_DELIVERY_SECRET without auth chooses password auth.
+	_, stderr, changes = runDelivery(t, ok, []string{"VPNDETECTION_DELIVERY_SECRET=s3cret"},
+		"add", "sftp", "host=h", "username=u", "--yes")
+	if len(changes) != 1 || !strings.Contains(changes[0], `"auth":"password"`) ||
+		!strings.Contains(changes[0], `"password":"s3cret"`) {
+		t.Errorf("env secret on sftp add: sent %q, said %q", changes, stderr)
+	}
 }
 
 // A credential typed as a field is refused without being repeated, and so is a
@@ -221,5 +228,71 @@ func TestDeliveryNamesTheRoleItsArnNames(t *testing.T) {
 		if stdout, _, _ := runDelivery(t, answerWith(http.StatusOK, answer), nil, "get", destinationID); !strings.Contains(stdout, want) {
 			t.Errorf("%s: printed %q, want %q", arn, stdout, want)
 		}
+	}
+}
+
+// Azure Blob drafts print sas_permissions, failing active destinations still
+// show setup, a passing test follows the destination's actual next step, a
+// failed test points to `delivery setup`, and control sequences in stored text
+// are escaped.
+func TestDeliverySetupTestNextAndEscaping(t *testing.T) {
+	azure := destination(map[string]any{"prefix": "ip"})
+	azure["destination"].(map[string]any)["kind"] = "azure_blob"
+	azure["setup"] = map[string]any{"sas_permissions": "racwdl"}
+	if stdout, _, _ := runDelivery(t, answerWith(http.StatusOK, azure), nil, "get", destinationID); !strings.Contains(stdout, "racwdl") {
+		t.Errorf("azure_blob get did not print sas_permissions: %q", stdout)
+	}
+
+	failing := destination(map[string]any{"bucket": "acme"})
+	failing["destination"].(map[string]any)["state"] = "active"
+	failing["destination"].(map[string]any)["failing_since"] = "2026-12-30T08:00:00Z"
+	if stdout, _, _ := runDelivery(t, answerWith(http.StatusOK, failing), nil, "get", destinationID); !strings.Contains(stdout, "gcloud storage") {
+		t.Errorf("failing active destination get did not print setup: %q", stdout)
+	}
+
+	failed := answerWith(http.StatusOK, map[string]any{"rc": "SUCCESS", "ok": false, "steps": []any{
+		map[string]any{"step": "write", "ok": false, "code": "ACCESS_DENIED", "detail": "403"}}})
+	if stdout, _, _ := runDelivery(t, failed, nil, "test", destinationID); !strings.Contains(stdout, "delivery setup "+destinationID) {
+		t.Errorf("failed test did not point to delivery setup: %q", stdout)
+	}
+
+	for name, c := range map[string]struct {
+		state, next string
+		lastSuccess any
+		want, avoid string
+	}{
+		"needs databases": {"draft", "choose_files", nil, "update " + destinationID + " --database", "activate"},
+		"ready":           {"draft", "activate", nil, "activate " + destinationID, ""},
+		"already active":  {"active", "", "2026-12-29T08:00:00Z", "passed.", "activate"},
+	} {
+		dest := destination(map[string]any{"bucket": "acme"})
+		d := dest["destination"].(map[string]any)
+		d["state"] = c.state
+		if c.next == "" {
+			d["next"] = nil
+		} else {
+			d["next"] = c.next
+		}
+		d["last_success"] = c.lastSuccess
+		handler := func(w http.ResponseWriter, r *http.Request) {
+			if r.Method == http.MethodPost {
+				answerWith(http.StatusOK, map[string]any{"rc": "SUCCESS", "ok": true, "steps": []any{
+					map[string]any{"step": "write", "ok": true}}})(w, r)
+				return
+			}
+			answerWith(http.StatusOK, dest)(w, r)
+		}
+		stdout, stderr, _ := runDelivery(t, handler, nil, "test", destinationID)
+		if !strings.Contains(stdout, c.want) || (c.avoid != "" && strings.Contains(stdout, c.avoid)) {
+			t.Errorf("%s: stdout=%q stderr=%q (want %q, avoid %q)", name, stdout, stderr, c.want, c.avoid)
+		}
+	}
+
+	// Control escapes stored on a destination must never reach the confirmation prompt raw.
+	tricky := destination(map[string]any{"bucket": "acme"})
+	tricky["destination"].(map[string]any)["target"] = "gs://acme/\x1b[31mred"
+	_, stderr, _ := runDelivery(t, answerWith(http.StatusOK, tricky), nil, "delete", destinationID)
+	if strings.Contains(stderr, "\x1b[31m") || !strings.Contains(stderr, `\x1b[31m`) {
+		t.Errorf("delete prompt leaked raw escape: %q", stderr)
 	}
 }

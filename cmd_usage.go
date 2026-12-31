@@ -330,7 +330,7 @@ func showAlert(a *vpndetection.UsageAlert, err error, did string, o usageOpts) e
 	}
 	fmt.Printf("%s alert %s, at %d%% of the quota", did, a.ID, a.ThresholdPct)
 	if a.Name != "" {
-		fmt.Printf(", named %q", a.Name)
+		fmt.Printf(", named %q", lib.Printable(a.Name))
 	}
 	fmt.Println()
 	return nil

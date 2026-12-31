@@ -51,6 +51,15 @@ func cmdPlans() error {
 	if len(args) > 1 {
 		return fmt.Errorf("usage: %s plans [<plan>]", progBase)
 	}
+	var flagErr error
+	pflag.Visit(func(f *pflag.Flag) {
+		if flagErr == nil && f.Value.Type() != "bool" && strings.TrimSpace(f.Value.String()) == "" {
+			flagErr = fmt.Errorf("--%s is empty", f.Name)
+		}
+	})
+	if flagErr != nil {
+		return flagErr
+	}
 
 	fNoCache = true
 	client, err := NewClient()

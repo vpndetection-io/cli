@@ -42,8 +42,8 @@ func printDestination(r *vpndetection.DeliveryDestinationResult) {
 	line("signing key", deref(r.SigningSecret))
 	_ = w.Flush()
 
-	// Once it delivers, the customer's side is set up.
-	if x.State == "draft" {
+	// Once it delivers without error, the customer's side is set up.
+	if x.State == "draft" || x.FailingSince != nil {
 		printSetup(r)
 	}
 	if next := nextCommand(x); next != "" {
@@ -57,18 +57,18 @@ func printSetup(r *vpndetection.DeliveryDestinationResult) {
 	x := r.Destination
 	text := func(name string) string {
 		value, _ := r.Setup[name].(string)
-		return value
+		return lib.Printable(value)
 	}
 	config := func(name string) string {
 		value, _ := x.Config[name].(string)
-		return value
+		return lib.Printable(value)
 	}
 	item := func(name string) string {
 		return fmt.Sprintf("%s delivery setup %s %s", progBase, x.ID, name)
 	}
 	policy := func(name string) string {
 		out, _ := json.MarshalIndent(r.Setup[name], "", "  ")
-		return string(out)
+		return string(lib.PrintableJSON(out))
 	}
 	switch x.Kind {
 	case "webhook":
@@ -119,7 +119,11 @@ On your side: let our service account write to the bucket, and put a file there
 that shows the bucket is yours.
   $ gcloud storage buckets add-iam-policy-binding gs://%s --member=serviceAccount:%s --role=%s
   $ %s | gcloud storage cp - %s
-`, config("bucket"), text("service_account"), text("role"), item("verification_file"), path)
+`, config("bucket"), text("service_account"), text("role"), item("verification_file"), lib.Printable(path))
+	case "azure_blob":
+		if perms := text("sas_permissions"); perms != "" {
+			fmt.Printf("\nOn your side: give the container SAS URL permissions %s.\n", perms)
+		}
 	case "sftp":
 		if text("public_key") == "" {
 			return
@@ -149,7 +153,7 @@ func nextCommand(x vpndetection.DeliveryDestination) string {
 	return ""
 }
 
-func printTest(r *vpndetection.DeliveryTestResult, id string) {
+func printTest(r *vpndetection.DeliveryTestResult, id, next string) {
 	w := tabwriter.NewWriter(os.Stdout, 0, 0, 2, ' ', 0)
 	for _, s := range r.Steps {
 		outcome := "ok"
@@ -165,17 +169,21 @@ func printTest(r *vpndetection.DeliveryTestResult, id string) {
 	}
 	_ = w.Flush()
 	if r.Fingerprints != nil && len(*r.Fingerprints) > 0 {
-		fmt.Printf("host key %s\n", strings.Join(*r.Fingerprints, ", "))
+		fmt.Printf("host key %s\n", lib.Printable(strings.Join(*r.Fingerprints, ", ")))
 	}
 	if r.OK {
-		fmt.Printf("\npassed. Next:\n  $ %s delivery activate %s\n", progBase, id)
+		if next != "" {
+			fmt.Printf("\npassed. Next:\n  $ %s delivery %s\n", progBase, next)
+		} else {
+			fmt.Println("\npassed.")
+		}
 		return
 	}
 	if len(r.Steps) == 1 && r.Steps[0].Step == "webhook" {
 		fmt.Println("\nYour endpoint has to answer the event with a 2xx.")
 		return
 	}
-	fmt.Printf("\n`%s delivery get %s` shows what to set up on your side.\n"+
+	fmt.Printf("\n`%s delivery setup %s` shows what to set up on your side.\n"+
 		"A role or a grant made just now can take a minute to count: test again.\n", progBase, id)
 }
 

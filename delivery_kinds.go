@@ -179,7 +179,7 @@ func (k deliveryKind) takeSecret(r *vpndetection.DeliveryUpdateRequest, o delive
 		if chosen && auth == "key" && o.secretFile != "" {
 			return errors.New("auth=key takes no password; the public key to allow comes with the answer")
 		}
-		if auth == "key" || (adding && !chosen && o.secretFile == "") {
+		if auth == "key" || (adding && !chosen && o.secretFile == "" && os.Getenv("VPNDETECTION_DELIVERY_SECRET") == "") {
 			// Without a password the API makes a key pair, whose public half the server takes.
 			if adding {
 				r.Config["auth"] = "key"

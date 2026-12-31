@@ -304,7 +304,8 @@ func deliveryAdd(ctx context.Context, d *vpndetection.DeliveryAPI, args []string
 		r.Name, kind.id, strings.Join(changesOf(args[1:], r, o), ", ")), o.yes); err != nil {
 		return err
 	}
-	return showDestination(o, fmt.Sprintf("added %q, a draft: nothing is delivered until you activate it", r.Name))(
+	return showDestination(o, fmt.Sprintf("added %q, a draft: nothing is delivered until you activate it",
+		lib.Printable(r.Name)))(
 		d.Create(ctx, vpndetection.DeliveryCreateRequest{
 			Kind: kind.id, Name: r.Name, Config: r.Config, Secret: r.Secret, SASURL: r.SASURL,
 			Mode: r.Mode, RetentionDays: r.RetentionDays, Files: r.Files,
@@ -348,7 +349,7 @@ func deliveryUpdate(ctx context.Context, d *vpndetection.DeliveryAPI, args []str
 		strings.Join(changes, ", ")), o.yes); err != nil {
 		return err
 	}
-	return showDestination(o, fmt.Sprintf("changed %q", now.Destination.Name))(d.Update(ctx, args[0], r))
+	return showDestination(o, fmt.Sprintf("changed %q", lib.Printable(now.Destination.Name)))(d.Update(ctx, args[0], r))
 }
 
 // deliveryRequest is what the fields and options of an add or an update ask for.
@@ -394,7 +395,15 @@ func deliveryTest(ctx context.Context, d *vpndetection.DeliveryAPI, args []strin
 			return err
 		}
 	} else {
-		printTest(r, args[0])
+		next := ""
+		if r.OK {
+			// Ask for the destination's updated state so a draft with no
+			// databases or an already-active destination gets the right step.
+			if dest, err := d.Get(ctx, args[0]); err == nil {
+				next = nextCommand(dest.Destination)
+			}
+		}
+		printTest(r, args[0], next)
 	}
 	if !r.OK {
 		return errTestFailed
@@ -427,7 +436,7 @@ func changeState(
 	if err != nil {
 		return err
 	}
-	return showDestination(o, fmt.Sprintf(did, now.Name))(call(ctx, id))
+	return showDestination(o, fmt.Sprintf(did, lib.Printable(now.Name)))(call(ctx, id))
 }
 
 // askAbout confirms a change to a destination, which question describes.
@@ -589,7 +598,7 @@ func deliveryDelete(ctx context.Context, d *vpndetection.DeliveryAPI, args []str
 	if err := d.Delete(ctx, args[0]); err != nil {
 		return err
 	}
-	fmt.Printf("deleted %q\n", x.Name)
+	fmt.Printf("deleted %q\n", lib.Printable(x.Name))
 	return nil
 }
 

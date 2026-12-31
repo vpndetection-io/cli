@@ -11,6 +11,7 @@ import (
 	"time"
 
 	"github.com/spf13/pflag"
+	"github.com/vpndetection-io/cli/v2/lib"
 	vpndetection "github.com/vpndetection-io/sdk-go/v6"
 	"golang.org/x/term"
 )
@@ -28,6 +29,7 @@ func confirm(question string, yes bool) error {
 	if yes {
 		return nil
 	}
+	question = lib.Printable(question)
 	if !term.IsTerminal(int(os.Stdin.Fd())) {
 		return fmt.Errorf("%s\nnothing was changed: there is no terminal to ask on. Add --yes to go ahead", question)
 	}
@@ -43,9 +45,11 @@ func confirm(question string, yes bool) error {
 	return errDeclined
 }
 
-// everyCommand is the flags any of these commands may be given.
+// everyCommand is the flags any of these commands may be given. --json is not
+// here because subcommands that emit plain text alone must refuse it rather
+// than break a caller piping to a JSON parser.
 var everyCommand = []string{"help", "nocolor", "key", "session", "base-url", "nocache", "concurrency",
-	"retries", "yes", "json"}
+	"retries", "yes"}
 
 // checkFlags refuses a flag the subcommand does not take, by what completion
 // offers it, and one whose value is empty, as an unset shell variable leaves it.
@@ -63,8 +67,10 @@ func checkFlags(group, sub string) error {
 			return
 		}
 		// An alert's name is removed by an empty one.
-		if value := strings.TrimSpace(f.Value.String()); (value == "" || value == "[]") && (f.Name != "name" || sub != "update-alert") {
-			err = fmt.Errorf("--%s is empty", f.Name)
+		if f.Value.Type() != "bool" {
+			if value := strings.TrimSpace(f.Value.String()); (value == "" || value == "[]") && (f.Name != "name" || sub != "update-alert") {
+				err = fmt.Errorf("--%s is empty", f.Name)
+			}
 		}
 	})
 	return err
