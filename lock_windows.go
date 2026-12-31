@@ -172,10 +172,15 @@ func ownerOfNew(dir string) (*windows.SID, error) {
 	return out, err
 }
 
-// privateAccess is an access list for one account and the file's owner, with
-// nothing inherited. The owner is that account, but a share signed in to as
-// somebody else knows it by another name.
-func privateAccess(account *windows.SID) string {
+// privateAccess is an access list for one account, with nothing inherited.
+// When the token's default owner is that same account, OWNER RIGHTS is also
+// granted so a file on a share signed in to as another account stays readable;
+// for an elevated administrator whose default owner is BUILTIN\Administrators,
+// OW is omitted so other administrators are not granted access.
+func privateAccess(account, defaultOwner *windows.SID) string {
+	if defaultOwner != nil && !defaultOwner.Equals(account) {
+		return "D:P(A;;FA;;;" + account.String() + ")"
+	}
 	return "D:P(A;;FA;;;OW)(A;;FA;;;" + account.String() + ")"
 }
 
@@ -187,11 +192,13 @@ func createPrivate(path string) (*os.File, error) {
 	if err != nil {
 		return nil, &os.PathError{Op: "create", Path: path, Err: err}
 	}
-	user, err := windows.GetCurrentProcessToken().GetTokenUser()
+	tok := windows.GetCurrentProcessToken()
+	user, err := tok.GetTokenUser()
 	if err != nil {
 		return nil, err
 	}
-	sd, err := windows.SecurityDescriptorFromString(privateAccess(user.User.Sid))
+	def, _ := tokenDefaultOwner(tok)
+	sd, err := windows.SecurityDescriptorFromString(privateAccess(user.User.Sid, def))
 	if err != nil {
 		return nil, err
 	}

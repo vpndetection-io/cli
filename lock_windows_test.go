@@ -96,17 +96,29 @@ func TestCreatePrivateIsThisAccountsAlone(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	user, err := windows.GetCurrentProcessToken().GetTokenUser()
+	tok := windows.GetCurrentProcessToken()
+	user, err := tok.GetTokenUser()
 	if err != nil {
 		t.Fatal(err)
 	}
+	def, _ := tokenDefaultOwner(tok)
 	// Written out and back, since the text names some accounts by an alias.
-	want, err := windows.SecurityDescriptorFromString(privateAccess(user.User.Sid))
+	want, err := windows.SecurityDescriptorFromString(privateAccess(user.User.Sid, def))
 	if err != nil {
 		t.Fatal(err)
 	}
 	if sd.String() != want.String() {
 		t.Errorf("the file's access list is %s, want this account alone and nothing inherited, %s", sd, want)
+	}
+	admins, err := windows.CreateWellKnownSid(windows.WinBuiltinAdministratorsSid)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := privateAccess(user.User.Sid, admins); strings.Contains(got, ";OW)") {
+		t.Errorf("elevated privateAccess granted OW: %s", got)
+	}
+	if got := privateAccess(user.User.Sid, user.User.Sid); !strings.Contains(got, ";OW)") {
+		t.Errorf("user-owned privateAccess omitted OW: %s", got)
 	}
 	if again, err := createPrivate(path); err == nil {
 		_ = again.Close()
