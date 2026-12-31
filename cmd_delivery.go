@@ -262,9 +262,16 @@ func deliverySetup(ctx context.Context, d *vpndetection.DeliveryAPI, args []stri
 		return err
 	}
 	if len(args) == 1 {
-		if setup := setupText(r); setup != "" {
+		switch setup := setupText(r); {
+		case setup != "":
 			fmt.Print(setup)
-		} else {
+		case hasPendingSetup(r):
+			if next := nextCommand(r.Destination); next != "" {
+				fmt.Printf("setup is not ready yet. Next:\n  $ %s delivery %s\n", progBase, next)
+			} else {
+				fmt.Println("setup is not available for this destination yet")
+			}
+		default:
 			fmt.Println("nothing to set up on your side for this destination")
 		}
 		return nil

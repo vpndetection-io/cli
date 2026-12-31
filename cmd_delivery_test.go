@@ -350,6 +350,28 @@ func TestDeliveryWebhookSigningGuidanceAndSetup(t *testing.T) {
 		t.Errorf("ftps setup printed %q, want nothing to set up", stdout)
 	}
 
+	sftpPass := destination(map[string]any{"host": "h", "username": "u", "auth": "password"})
+	sftpPass["destination"].(map[string]any)["kind"] = "sftp"
+	sftpPass["setup"] = map[string]any{"public_key": nil}
+	if stdout, _, _ := runDelivery(t, answerWith(http.StatusOK, sftpPass), nil, "setup", destinationID); !strings.Contains(stdout, "nothing to set up") {
+		t.Errorf("sftp password setup printed %q, want nothing to set up", stdout)
+	}
+
+	pending := destination(map[string]any{"bucket": "acme"})
+	pending["destination"].(map[string]any)["kind"] = "s3"
+	pending["destination"].(map[string]any)["next"] = "configure"
+	pending["setup"] = map[string]any{"trust_policy": nil, "permissions_policy": nil}
+	if stdout, _, _ := runDelivery(t, answerWith(http.StatusOK, pending), nil, "setup", destinationID); !strings.Contains(stdout, "not ready yet") || !strings.Contains(stdout, "update "+destinationID) {
+		t.Errorf("pending s3 setup printed %q, want not ready yet with next step", stdout)
+	}
+
+	// Confirmation names both password auth and VPNDETECTION_DELIVERY_SECRET when an env secret switches sftp off key auth.
+	_, stderr, changes := runDelivery(t, answerWith(http.StatusOK, sftpPass), []string{"VPNDETECTION_DELIVERY_SECRET=s3cret"},
+		"add", "sftp", "host=h", "username=u")
+	if len(changes) != 0 || !strings.Contains(stderr, "auth=password") || !strings.Contains(stderr, "VPNDETECTION_DELIVERY_SECRET") {
+		t.Errorf("sftp env confirmation: sent %q, said %q", changes, stderr)
+	}
+
 	if _, stderr, _ := runDelivery(t, answerWith(http.StatusOK, hook("draft", false)), nil, "setup", destinationID, "nope"); !strings.Contains(stderr, `has no "nope" to set up`) || strings.Contains(stderr, "it has:") {
 		t.Errorf("webhook setup unknown item said %q", stderr)
 	}

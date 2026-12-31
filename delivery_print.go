@@ -137,6 +137,14 @@ that shows the bucket is yours.
 	return ""
 }
 
+// hasPendingSetup reports whether setup has fields that are not filled in yet.
+func hasPendingSetup(r *vpndetection.DeliveryDestinationResult) bool {
+	if r.Destination.Kind == "sftp" && r.Destination.Config["auth"] == password {
+		return false
+	}
+	return len(r.Setup) > 0
+}
+
 // nextCommand is the subcommand a draft's next step takes, or a paused
 // destination's, or where to see the first file of one just activated.
 func nextCommand(x vpndetection.DeliveryDestination) string {
@@ -241,12 +249,26 @@ func changesOf(fields []string, r vpndetection.DeliveryUpdateRequest, o delivery
 			changes = append(changes, change)
 		}
 	}
+	hasField := func(want string) bool {
+		for _, f := range fields {
+			name, _, _ := strings.Cut(f, "=")
+			if squashed(name) == want {
+				return true
+			}
+		}
+		return false
+	}
+	add(r.Secret != nil && r.Config["auth"] == password && !hasField("auth"), "auth=password")
 	add(r.Name != "", "name="+r.Name)
 	add(r.Files != nil, "databases "+filesOf(r.Files))
 	add(r.Mode != "", "mode "+r.Mode)
 	add(o.retention == "all", "every build kept")
 	add(o.retention != "" && o.retention != "all", "builds kept for this many days: "+o.retention)
-	add(r.SASURL != "" || r.Secret != nil, "a new credential")
+	cred := "a new credential"
+	if o.secretFile == "" && os.Getenv("VPNDETECTION_DELIVERY_SECRET") != "" {
+		cred = "a new credential from VPNDETECTION_DELIVERY_SECRET"
+	}
+	add(r.SASURL != "" || r.Secret != nil, cred)
 	add(r.ResetHostKey, "the server's key forgotten")
 	return changes
 }
