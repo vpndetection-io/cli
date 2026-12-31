@@ -34,7 +34,8 @@ Description:
 Commands:
   list                      your destinations, and how each is doing.
   get <id>                  one destination, and what to set up on your side.
-  setup <id> <item>         one item of that alone, to write into a file.
+  setup <id> [<item>]       what to set up on your side, or one item of it
+                            alone to write into a file.
   add <kind> <field>=<value>...
                             create a destination, as a draft.
   update <id> [<field>=<value>...]
@@ -49,7 +50,9 @@ Commands:
   history [<id>]            deliveries and failures of the last 90 days.
   events <id>               a webhook's events, with your endpoint's answers.
   resend <id> <event>       send one of those events again.
-  secret <id>               the secret a webhook's events are signed with.
+  secret <id>               the secret a webhook's events are signed with, by
+                            the Standard Webhooks spec
+                            (https://docs.vpndetection.io/integrations/webhooks).
   delete <id>               delete a destination. Delivered files stay.
 
 Kinds, and the fields of each (a field in brackets can be left out):
@@ -188,7 +191,7 @@ var deliveryCommands = map[string]deliveryCommand{
 	"list":     {"list", 0, 0, deliveryList},
 	"ls":       {"list", 0, 0, deliveryList},
 	"get":      {"get <id>", 1, 1, deliveryGet},
-	"setup":    {"setup <id> <item>", 1, 2, deliverySetup},
+	"setup":    {"setup <id> [<item>]", 1, 2, deliverySetup},
 	"add":      {"add <kind> <field>=<value>...", 1, manyFields, deliveryAdd},
 	"update":   {"update <id> [<field>=<value>...]", 1, manyFields, deliveryUpdate},
 	"test":     {"test <id>", 1, 1, deliveryTest},
@@ -259,12 +262,21 @@ func deliverySetup(ctx context.Context, d *vpndetection.DeliveryAPI, args []stri
 		return err
 	}
 	if len(args) == 1 {
-		return emitJSON(r.Setup)
+		if setup := setupText(r); setup != "" {
+			fmt.Print(setup)
+		} else {
+			fmt.Println("nothing to set up on your side for this destination")
+		}
+		return nil
 	}
 	value, ok := r.Setup[args[1]]
 	if !ok || value == nil {
+		items := setupItems(r.Setup)
+		if len(items) == 0 {
+			return fmt.Errorf("a %s destination has no %q to set up", r.Destination.Kind, args[1])
+		}
 		return fmt.Errorf("a %s destination has no %q to set up; it has: %s",
-			r.Destination.Kind, args[1], strings.Join(setupItems(r.Setup), ", "))
+			r.Destination.Kind, args[1], strings.Join(items, ", "))
 	}
 	switch v := value.(type) {
 	case string:

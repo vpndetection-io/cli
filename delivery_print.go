@@ -44,16 +44,18 @@ func printDestination(r *vpndetection.DeliveryDestinationResult) {
 
 	// Once it delivers without error, the customer's side is set up.
 	if x.State == "draft" || x.FailingSince != nil {
-		printSetup(r)
+		if setup := setupText(r); setup != "" {
+			fmt.Printf("\n%s", setup)
+		}
 	}
 	if next := nextCommand(x); next != "" {
 		fmt.Printf("\nNext:\n  $ %s delivery %s\n", progBase, next)
 	}
 }
 
-// printSetup prints the commands that set the customer's side up, each policy
+// setupText formats the commands that set the customer's side up, each policy
 // in full beside the command that writes it into a file.
-func printSetup(r *vpndetection.DeliveryDestinationResult) {
+func setupText(r *vpndetection.DeliveryDestinationResult) string {
 	x := r.Destination
 	text := func(name string) string {
 		value, _ := r.Setup[name].(string)
@@ -72,13 +74,16 @@ func printSetup(r *vpndetection.DeliveryDestinationResult) {
 	}
 	switch x.Kind {
 	case "webhook":
+		again := "the signing key"
 		if r.SigningSecret != nil {
-			fmt.Printf("\nOn your side: verify each event with the signing key. `%s delivery secret %s` prints it again.\n",
-				progBase, x.ID)
+			again = "it again"
 		}
+		return fmt.Sprintf("On your side: verify each event with the signing key, by the Standard Webhooks spec: "+
+			"https://docs.vpndetection.io/integrations/webhooks\n`%s delivery secret %s` prints %s.\n",
+			progBase, x.ID, again)
 	case "s3":
 		if r.Setup["trust_policy"] == nil || r.Setup["permissions_policy"] == nil {
-			return
+			return ""
 		}
 		_, role, _ := strings.Cut(config("roleArn"), ":role/")
 		// A role in a folder is created there, or its ARN is another one.
@@ -86,8 +91,7 @@ func printSetup(r *vpndetection.DeliveryDestinationResult) {
 		if i := strings.LastIndex(role, "/"); i >= 0 {
 			folder, role = " --path /"+role[:i+1], role[i+1:]
 		}
-		fmt.Printf(`
-On your side: a role we can take on, which may write to the bucket.
+		return fmt.Sprintf(`On your side: a role we can take on, which may write to the bucket.
   $ %[1]s > trust-policy.json
   $ %[2]s > permissions-policy.json
   $ aws iam create-role --role-name %[3]s%[6]s --assume-role-policy-document file://trust-policy.json
@@ -104,33 +108,33 @@ permissions-policy.json:
 `, item("trust_policy"), item("permissions_policy"), role, policy("trust_policy"), policy("permissions_policy"), folder)
 	case "s3_compatible":
 		if r.Setup["permissions_policy"] == nil {
-			return
+			return ""
 		}
-		fmt.Printf("\nOn your side: the access key may write there. On AWS, this policy allows it:\n%s\n",
+		return fmt.Sprintf("On your side: the access key may write there. On AWS, this policy allows it:\n%s\n",
 			policy("permissions_policy"))
 	case "gcs":
 		file, _ := r.Setup["verification_file"].(map[string]any)
 		path, _ := file["path"].(string)
 		if path == "" {
-			return
+			return ""
 		}
-		fmt.Printf(`
-On your side: let our service account write to the bucket, and put a file there
+		return fmt.Sprintf(`On your side: let our service account write to the bucket, and put a file there
 that shows the bucket is yours.
   $ gcloud storage buckets add-iam-policy-binding gs://%s --member=serviceAccount:%s --role=%s
   $ %s | gcloud storage cp - %s
 `, config("bucket"), text("service_account"), text("role"), item("verification_file"), lib.Printable(path))
 	case "azure_blob":
 		if perms := text("sas_permissions"); perms != "" {
-			fmt.Printf("\nOn your side: give the container SAS URL permissions %s.\n", perms)
+			return fmt.Sprintf("On your side: give the container SAS URL permissions %s.\n", perms)
 		}
 	case "sftp":
 		if text("public_key") == "" {
-			return
+			return ""
 		}
-		fmt.Printf("\nOn your side: add our public key to %s's ~/.ssh/authorized_keys on the server.\n%s\n",
+		return fmt.Sprintf("On your side: add our public key to %s's ~/.ssh/authorized_keys on the server.\n%s\n",
 			config("username"), text("public_key"))
 	}
+	return ""
 }
 
 // nextCommand is the subcommand a draft's next step takes, or a paused
