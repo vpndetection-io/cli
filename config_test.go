@@ -567,6 +567,7 @@ func TestWithoutLogin(t *testing.T) {
 		// Malformed or ambiguous forms that can still hold a password are hidden whole.
 		{"https://user:hunter2", "[redacted]"},
 		{"https://user:hunter2%40api.example.com", "[redacted]"},
+		{"https://alice:12/hunter2%40host", "[redacted]"},
 		{"https://user:p@hunter2/x@127.0.0.1:9", "[redacted]"},
 		{"https://user:p@hunter2?x=1@127.0.0.1:9", "[redacted]"},
 		{"https://user:p@hunter2#x@127.0.0.1:9", "[redacted]"},

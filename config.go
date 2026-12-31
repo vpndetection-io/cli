@@ -373,8 +373,9 @@ func touchSession(key string) {
 
 // withoutLogin is an API base URL safe to print on screen. Any user and
 // password are dropped, and a value that does not parse as a URL with a host,
-// or still carries an @ afterwards (as a password with a bare /, ? or # can
-// leave behind), is hidden whole so no part of a password reaches a log.
+// or carries an @ or %40 outside a user and password (as a password with a bare
+// /, ? or # can leave behind), is hidden whole so no part of a password reaches
+// a log.
 func withoutLogin(raw string) string {
 	if raw == "" {
 		return ""
@@ -383,17 +384,21 @@ func withoutLogin(raw string) string {
 	if err != nil || parsed.Scheme == "" || parsed.Host == "" {
 		return "[redacted]"
 	}
-	if !strings.Contains(raw, "@") {
+	if !holdsAt(raw) {
 		return raw
 	}
 	if parsed.User == nil {
 		return "[redacted]"
 	}
 	parsed.User = nil
-	if shown := parsed.String(); !strings.Contains(shown, "@") {
+	if shown := parsed.String(); !holdsAt(shown) {
 		return shown
 	}
 	return "[redacted]"
+}
+
+func holdsAt(text string) bool {
+	return strings.Contains(text, "@") || strings.Contains(text, "%40")
 }
 
 // keyFingerprint identifies a key without storing or showing it.
