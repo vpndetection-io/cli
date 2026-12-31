@@ -2,6 +2,16 @@
 
 What each release changed for you, newest first. Each line is a commit's summary, linked to its full description and diff. Releases before 1.3.2 are described by the commits between their tags.
 
+## 2.7.1 - 2026-12-31
+
+### Fixes
+
+- Name the Standard Webhooks spec and docs page when setting up a webhook delivery, and have `delivery setup <id>` print the setup instructions for any destination ([`8b0f796`](https://github.com/vpndetection-io/cli/commit/8b0f796345acd0186669931e9873172f24d97a32), [`4df13ee`](https://github.com/vpndetection-io/cli/commit/4df13ee0252d0eca7117619bc16ca8f872b45f92))
+- Refuse `--json` on plain-text-only account subcommands (`delivery delete`, `delivery resend`, `delivery setup`, `usage delete-alert`, `key revoke`) and empty flag values on `plans` ([`958f005`](https://github.com/vpndetection-io/cli/commit/958f00535982ea19ee17c52d76084ef74d31b6ad))
+- Show Azure Blob `sas_permissions` and setup instructions on failing destinations, follow the destination's updated next step after `delivery test`, point failed tests to `delivery setup`, read `VPNDETECTION_DELIVERY_SECRET` on `delivery add sftp` without requiring `auth=password`, and escape control sequences in confirmation prompts and setup output ([`958f005`](https://github.com/vpndetection-io/cli/commit/958f00535982ea19ee17c52d76084ef74d31b6ad), [`4df13ee`](https://github.com/vpndetection-io/cli/commit/4df13ee0252d0eca7117619bc16ca8f872b45f92))
+- Hide a printed API base URL carrying `%40` outside userinfo ([`628e448`](https://github.com/vpndetection-io/cli/commit/628e44838aa390587be5cb24f575f6a7b8b94e5b))
+- On Windows, keep a key file created from an elevated prompt private to the account that made it ([`4b2d411`](https://github.com/vpndetection-io/cli/commit/4b2d41164991fca9c5dcbc54129e778af529eefe))
+
 ## 2.7.0 - 2026-12-30
 
 ### Features
