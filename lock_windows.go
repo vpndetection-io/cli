@@ -173,15 +173,77 @@ func ownerOfNew(dir string) (*windows.SID, error) {
 }
 
 // privateAccess is an access list for one account, with nothing inherited.
-// When the token's default owner is that same account, OWNER RIGHTS is also
-// granted so a file on a share signed in to as another account stays readable;
-// for an elevated administrator whose default owner is BUILTIN\Administrators,
-// OW is omitted so other administrators are not granted access.
-func privateAccess(account, defaultOwner *windows.SID) string {
-	if defaultOwner != nil && !defaultOwner.Equals(account) {
-		return "D:P(A;;FA;;;" + account.String() + ")"
+// When the token's default owner is known to be that same account, OWNER RIGHTS
+// is also granted so a file on a share signed in to as another account stays
+// readable; if the default owner differs (such as BUILTIN\Administrators in an
+// elevated prompt) or cannot be read, OW is omitted so no other account gains
+// access.
+func privateAccess(account, defaultOwner *windows.SID) (sddl string, grantsOwner bool) {
+	if defaultOwner != nil && defaultOwner.Equals(account) {
+		return "D:P(A;;FA;;;OW)(A;;FA;;;" + account.String() + ")", true
 	}
-	return "D:P(A;;FA;;;OW)(A;;FA;;;" + account.String() + ")"
+	return "D:P(A;;FA;;;" + account.String() + ")", false
+}
+
+// isSharedOwner reports whether owner is a group or shared well-known account
+// that must never receive OWNER RIGHTS on a private key file.
+func isSharedOwner(owner *windows.SID) bool {
+	if owner.IsWellKnown(windows.WinBuiltinAdministratorsSid) ||
+		owner.IsWellKnown(windows.WinBuiltinUsersSid) ||
+		owner.IsWellKnown(windows.WinBuiltinGuestsSid) ||
+		owner.IsWellKnown(windows.WinWorldSid) ||
+		owner.IsWellKnown(windows.WinAuthenticatedUserSid) ||
+		owner.IsWellKnown(windows.WinAnonymousSid) {
+		return true
+	}
+	_, _, accType, err := owner.LookupAccount("")
+	return err == nil && (accType == windows.SidTypeGroup ||
+		accType == windows.SidTypeAlias ||
+		accType == windows.SidTypeWellKnownGroup)
+}
+
+// dropSharedOwnerRights strips OWNER RIGHTS from handle if the file system
+// supports persistent ACLs and assigned the new file a shared or group owner.
+func dropSharedOwnerRights(handle windows.Handle, account *windows.SID) error {
+	var fsFlags uint32
+	if err := windows.GetVolumeInformationByHandle(handle, nil, 0, nil, nil, &fsFlags, nil, 0); err == nil &&
+		fsFlags&windows.FILE_PERSISTENT_ACLS == 0 {
+		return nil
+	}
+	sd, err := windows.GetSecurityInfo(handle, windows.SE_FILE_OBJECT, windows.OWNER_SECURITY_INFORMATION)
+	if err != nil {
+		if errors.Is(err, windows.ERROR_INVALID_FUNCTION) || errors.Is(err, windows.ERROR_NOT_SUPPORTED) {
+			return nil
+		}
+		return err
+	}
+	if sd == nil {
+		return nil
+	}
+	owner, _, err := sd.Owner()
+	if err != nil {
+		runtime.KeepAlive(sd)
+		return err
+	}
+	shared := owner != nil && isSharedOwner(owner)
+	runtime.KeepAlive(sd)
+	if !shared {
+		return nil
+	}
+	narrowSD, err := windows.SecurityDescriptorFromString("D:P(A;;FA;;;" + account.String() + ")")
+	if err != nil {
+		return err
+	}
+	dacl, _, err := narrowSD.DACL()
+	if err != nil {
+		runtime.KeepAlive(narrowSD)
+		return err
+	}
+	err = windows.SetSecurityInfo(handle, windows.SE_FILE_OBJECT,
+		windows.DACL_SECURITY_INFORMATION|windows.PROTECTED_DACL_SECURITY_INFORMATION,
+		nil, nil, dacl, nil)
+	runtime.KeepAlive(narrowSD)
+	return err
 }
 
 // createPrivate makes a new file that this account alone can open, and follows
@@ -198,16 +260,28 @@ func createPrivate(path string) (*os.File, error) {
 		return nil, err
 	}
 	def, _ := tokenDefaultOwner(tok)
-	sd, err := windows.SecurityDescriptorFromString(privateAccess(user.User.Sid, def))
+	sddl, grantsOwner := privateAccess(user.User.Sid, def)
+	sd, err := windows.SecurityDescriptorFromString(sddl)
 	if err != nil {
 		return nil, err
 	}
 	attributes := windows.SecurityAttributes{SecurityDescriptor: sd}
 	attributes.Length = uint32(unsafe.Sizeof(attributes))
-	handle, err := windows.CreateFile(name, windows.GENERIC_WRITE, 0, &attributes, windows.CREATE_NEW,
+	access := uint32(windows.GENERIC_WRITE)
+	if grantsOwner {
+		access |= windows.WRITE_DAC
+	}
+	handle, err := windows.CreateFile(name, access, 0, &attributes, windows.CREATE_NEW,
 		windows.FILE_ATTRIBUTE_NORMAL|windows.FILE_FLAG_OPEN_REPARSE_POINT, 0)
 	if err != nil {
 		return nil, &os.PathError{Op: "create", Path: path, Err: err}
+	}
+	if grantsOwner {
+		if err := dropSharedOwnerRights(handle, user.User.Sid); err != nil {
+			_ = windows.CloseHandle(handle)
+			_ = os.Remove(path)
+			return nil, &os.PathError{Op: "create", Path: path, Err: err}
+		}
 	}
 	return os.NewFile(uintptr(handle), path), nil
 }

@@ -342,6 +342,15 @@ func TestDeliveryWebhookSigningGuidanceAndSetup(t *testing.T) {
 	if stdout, _, _ := runDelivery(t, answerWith(http.StatusOK, s3), nil, "setup", destinationID); !strings.HasPrefix(stdout, "On your side:") || !strings.Contains(stdout, "aws iam create-role") {
 		t.Errorf("s3 setup printed %q, want readable setup instructions without a leading blank line", stdout)
 	}
+	if stdout, stderr, _ := runDelivery(t, answerWith(http.StatusOK, s3), nil, "setup", destinationID, "--json"); stderr != "" ||
+		!strings.Contains(stdout, `"trust_policy"`) {
+		t.Errorf("s3 setup --json printed %q (stderr %q), want JSON setup object", stdout, stderr)
+	}
+	gcs := destination(map[string]any{"bucket": "acme"})
+	if stdout, stderr, _ := runDelivery(t, answerWith(http.StatusOK, gcs), nil, "setup", destinationID, "verification_file", "--json"); stderr != "" ||
+		!strings.Contains(stdout, `"contents": "token-1"`) {
+		t.Errorf("gcs setup verification_file --json printed %q (stderr %q), want JSON item object", stdout, stderr)
+	}
 
 	ftps := destination(map[string]any{"host": "ftp.example.com", "username": "u"})
 	ftps["destination"].(map[string]any)["kind"] = "ftps"

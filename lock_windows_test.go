@@ -103,7 +103,8 @@ func TestCreatePrivateIsThisAccountsAlone(t *testing.T) {
 	}
 	def, _ := tokenDefaultOwner(tok)
 	// Written out and back, since the text names some accounts by an alias.
-	want, err := windows.SecurityDescriptorFromString(privateAccess(user.User.Sid, def))
+	sddl, _ := privateAccess(user.User.Sid, def)
+	want, err := windows.SecurityDescriptorFromString(sddl)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -114,11 +115,20 @@ func TestCreatePrivateIsThisAccountsAlone(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if got := privateAccess(user.User.Sid, admins); strings.Contains(got, ";OW)") {
+	if got, grants := privateAccess(user.User.Sid, admins); grants || strings.Contains(got, ";OW)") {
 		t.Errorf("elevated privateAccess granted OW: %s", got)
 	}
-	if got := privateAccess(user.User.Sid, user.User.Sid); !strings.Contains(got, ";OW)") {
+	if got, grants := privateAccess(user.User.Sid, nil); grants || strings.Contains(got, ";OW)") {
+		t.Errorf("unknown default owner privateAccess granted OW: %s", got)
+	}
+	if got, grants := privateAccess(user.User.Sid, user.User.Sid); !grants || !strings.Contains(got, ";OW)") {
 		t.Errorf("user-owned privateAccess omitted OW: %s", got)
+	}
+	if !isSharedOwner(admins) {
+		t.Error("isSharedOwner(BUILTIN\\Administrators) = false, want true")
+	}
+	if isSharedOwner(user.User.Sid) {
+		t.Error("isSharedOwner(current user) = true, want false")
 	}
 	if again, err := createPrivate(path); err == nil {
 		_ = again.Close()

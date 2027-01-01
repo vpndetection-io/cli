@@ -155,7 +155,7 @@ func deliveryCompletions() *complete.Command {
 	add.Args = predict.Set(kindIDs())
 	changes := takes(reads, yesFlags)
 	return &complete.Command{Sub: map[string]*complete.Command{
-		"list": takes(reads), "get": takes(reads), "setup": takes(retryFlags), "test": takes(jsonFlags),
+		"list": takes(reads), "get": takes(reads), "setup": takes(reads), "test": takes(jsonFlags),
 		"add":      add,
 		"update":   takes(reads, yesFlags, fields, flagSet{"--new-host-key": predict.Nothing}),
 		"activate": changes, "pause": changes, "resume": changes,

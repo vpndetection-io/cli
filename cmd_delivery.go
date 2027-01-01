@@ -256,12 +256,15 @@ func showDestination(o deliveryOpts, did string) func(*vpndetection.DeliveryDest
 	}
 }
 
-func deliverySetup(ctx context.Context, d *vpndetection.DeliveryAPI, args []string, _ deliveryOpts) error {
+func deliverySetup(ctx context.Context, d *vpndetection.DeliveryAPI, args []string, o deliveryOpts) error {
 	r, err := d.Get(ctx, args[0])
 	if err != nil {
 		return err
 	}
 	if len(args) == 1 {
+		if o.json {
+			return emitJSON(r.Setup)
+		}
 		switch setup := setupText(r); {
 		case setup != "":
 			fmt.Print(setup)
@@ -284,6 +287,9 @@ func deliverySetup(ctx context.Context, d *vpndetection.DeliveryAPI, args []stri
 		}
 		return fmt.Errorf("a %s destination has no %q to set up; it has: %s",
 			r.Destination.Kind, args[1], strings.Join(items, ", "))
+	}
+	if o.json {
+		return emitJSON(value)
 	}
 	switch v := value.(type) {
 	case string:

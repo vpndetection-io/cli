@@ -148,7 +148,6 @@ func TestAccountRefusesAFlagItWouldIgnore(t *testing.T) {
 		"takes no --since":      {"usage", "alerts", "--since", "7d"},
 		"takes no --json (del)": {"delivery", "delete", destinationID, "--yes", "--json"},
 		"takes no --json (rsd)": {"delivery", "resend", destinationID, "msg_1", "--yes", "--json"},
-		"takes no --json (stp)": {"delivery", "setup", destinationID, "--json"},
 		"takes no --json (rev)": {"key", "revoke", "--yes", "--json"},
 		"takes no --json (al)":  {"usage", "delete-alert", alertID, "--yes", "--json"},
 		"--key is empty":        {"key", "revoke", "--yes", "--key", ""},
