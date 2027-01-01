@@ -2,6 +2,13 @@
 
 What each release changed for you, newest first. Each line is a commit's summary, linked to its full description and diff. Releases before 1.3.2 are described by the commits between their tags.
 
+## 2.7.2 - 2027-01-01
+
+### Fixes
+
+- Accept `--json` on `delivery setup <id>` and `delivery setup <id> <item>` while keeping readable setup instructions as the default ([`66f8a2b`](https://github.com/vpndetection-io/cli/commit/66f8a2b421b6bfb456a5d72e2f11eb0869aa478c))
+- On Windows, fail closed on `--key-file` permissions when the token's default owner is unavailable or a file system assigns a shared or unverified owner, while keeping Change-only shares readable and never leaving an unreadable key file behind ([`66f8a2b`](https://github.com/vpndetection-io/cli/commit/66f8a2b421b6bfb456a5d72e2f11eb0869aa478c), [`db87f34`](https://github.com/vpndetection-io/cli/commit/db87f346c5a78570dd3ea82774b56973c63413f7))
+
 ## 2.7.1 - 2026-12-31
 
 ### Fixes
