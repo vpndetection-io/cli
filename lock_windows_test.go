@@ -6,6 +6,7 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"unsafe"
 
 	"golang.org/x/sys/windows"
 )
@@ -124,11 +125,82 @@ func TestCreatePrivateIsThisAccountsAlone(t *testing.T) {
 	if got, grants := privateAccess(user.User.Sid, user.User.Sid); !grants || !strings.Contains(got, ";OW)") {
 		t.Errorf("user-owned privateAccess omitted OW: %s", got)
 	}
-	if !isSharedOwner(admins) {
-		t.Error("isSharedOwner(BUILTIN\\Administrators) = false, want true")
+	if isSingleUserOwner(admins, "") {
+		t.Error("isSingleUserOwner(BUILTIN\\Administrators) = true, want false")
 	}
-	if isSharedOwner(user.User.Sid) {
-		t.Error("isSharedOwner(current user) = true, want false")
+	if isSingleUserOwner(nil, "") {
+		t.Error("isSingleUserOwner(nil) = true, want false")
+	}
+	unmapped, err := windows.StringToSid("S-1-5-21-1-2-3-999999")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if isSingleUserOwner(unmapped, "") {
+		t.Error("isSingleUserOwner(unmapped SID) = true, want false")
+	}
+	if !isSingleUserOwner(user.User.Sid, "") {
+		t.Error("isSingleUserOwner(current user) = false, want true")
+	}
+	for in, wantServer := range map[string]string{
+		`\\?\C:\Users\alice\web.key`:       "",
+		`\\?\UNC\fileserver\share\web.key`: "fileserver",
+		`\\?\unc\fileserver\share\web.key`: "fileserver",
+		`\\fileserver\share\web.key`:       "fileserver",
+		`\\.\C:\Users\alice\web.key`:       "",
+	} {
+		if got := serverFromFinalPath(in); got != wantServer {
+			t.Errorf("serverFromFinalPath(%q) = %q, want %q", in, got, wantServer)
+		}
+	}
+	// Exercise narrowToAccount and deleteByHandle on a real handle so the
+	// narrowed DACL, read-back check and handle-based cleanup are verified live.
+	narrowPath := filepath.Join(t.TempDir(), "narrow.key")
+	narrowName, err := windows.UTF16PtrFromString(narrowPath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	owSD, err := windows.SecurityDescriptorFromString("D:P(A;;FA;;;OW)(A;;FA;;;" + user.User.Sid.String() + ")")
+	if err != nil {
+		t.Fatal(err)
+	}
+	attrs := windows.SecurityAttributes{SecurityDescriptor: owSD}
+	attrs.Length = uint32(unsafe.Sizeof(attrs))
+	nh, err := windows.CreateFile(
+		narrowName,
+		windows.GENERIC_WRITE|windows.WRITE_DAC|windows.DELETE,
+		windows.FILE_SHARE_READ,
+		&attrs,
+		windows.CREATE_NEW,
+		windows.FILE_ATTRIBUTE_NORMAL|windows.FILE_FLAG_OPEN_REPARSE_POINT,
+		0,
+	)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := serverOfHandle(nh); got != "" {
+		t.Errorf("serverOfHandle(local temp file) = %q, want empty", got)
+	}
+	if err := narrowToAccount(nh, narrowName, user.User.Sid); err != nil {
+		_ = windows.CloseHandle(nh)
+		t.Fatalf("narrowToAccount failed: %v", err)
+	}
+	narrowedSD, err := windows.GetSecurityInfo(nh, windows.SE_FILE_OBJECT, windows.DACL_SECURITY_INFORMATION)
+	if err != nil {
+		_ = windows.CloseHandle(nh)
+		t.Fatal(err)
+	}
+	if strings.Contains(narrowedSD.String(), ";OW)") {
+		t.Errorf("narrowToAccount left OW in DACL: %s", narrowedSD)
+	}
+	if err := deleteByHandle(nh); err != nil {
+		_ = windows.CloseHandle(nh)
+		t.Fatalf("deleteByHandle failed: %v", err)
+	}
+	if err := windows.CloseHandle(nh); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := os.Lstat(narrowPath); !os.IsNotExist(err) {
+		t.Errorf("deleteByHandle left %s behind (err=%v)", narrowPath, err)
 	}
 	if again, err := createPrivate(path); err == nil {
 		_ = again.Close()
