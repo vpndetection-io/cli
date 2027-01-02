@@ -4,6 +4,7 @@ import (
 	"errors"
 	"os"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"testing"
 	"unsafe"
@@ -125,21 +126,28 @@ func TestCreatePrivateIsThisAccountsAlone(t *testing.T) {
 	if got, grants := privateAccess(user.User.Sid, user.User.Sid); !grants || !strings.Contains(got, ";OW)") {
 		t.Errorf("user-owned privateAccess omitted OW: %s", got)
 	}
-	if isSingleUserOwner(admins, "") {
-		t.Error("isSingleUserOwner(BUILTIN\\Administrators) = true, want false")
+	if safe, err := checkSingleUserOwner(admins, ""); safe || err != nil {
+		t.Errorf("checkSingleUserOwner(BUILTIN\\Administrators) = (%v, %v), want (false, nil)", safe, err)
 	}
-	if isSingleUserOwner(nil, "") {
-		t.Error("isSingleUserOwner(nil) = true, want false")
+	if safe, err := checkSingleUserOwner(nil, ""); safe || err != nil {
+		t.Errorf("checkSingleUserOwner(nil) = (%v, %v), want (false, nil)", safe, err)
+	}
+	guest, err := windows.StringToSid("S-1-5-21-1-2-3-501")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if safe, err := checkSingleUserOwner(guest, ""); safe || err != nil {
+		t.Errorf("checkSingleUserOwner(remote Guest RID 501) = (%v, %v), want (false, nil)", safe, err)
 	}
 	unmapped, err := windows.StringToSid("S-1-5-21-1-2-3-999999")
 	if err != nil {
 		t.Fatal(err)
 	}
-	if isSingleUserOwner(unmapped, "") {
-		t.Error("isSingleUserOwner(unmapped SID) = true, want false")
+	if safe, err := checkSingleUserOwner(unmapped, ""); safe || err == nil {
+		t.Errorf("checkSingleUserOwner(unmapped SID) = (%v, %v), want (false, non-nil err)", safe, err)
 	}
-	if !isSingleUserOwner(user.User.Sid, "") {
-		t.Error("isSingleUserOwner(current user) = false, want true")
+	if safe, err := checkSingleUserOwner(user.User.Sid, ""); !safe || err != nil {
+		t.Errorf("checkSingleUserOwner(current user) = (%v, %v), want (true, nil)", safe, err)
 	}
 	for in, wantServer := range map[string]string{
 		`\\?\C:\Users\alice\web.key`:       "",
@@ -152,8 +160,8 @@ func TestCreatePrivateIsThisAccountsAlone(t *testing.T) {
 			t.Errorf("serverFromFinalPath(%q) = %q, want %q", in, got, wantServer)
 		}
 	}
-	// Exercise narrowToAccount and deleteByHandle on a real handle so the
-	// narrowed DACL, read-back check and handle-based cleanup are verified live.
+	// Exercise the OW share=0 creation, handle-based removal, and account-only
+	// recreation with read-back verification live.
 	narrowPath := filepath.Join(t.TempDir(), "narrow.key")
 	narrowName, err := windows.UTF16PtrFromString(narrowPath)
 	if err != nil {
@@ -165,42 +173,44 @@ func TestCreatePrivateIsThisAccountsAlone(t *testing.T) {
 	}
 	attrs := windows.SecurityAttributes{SecurityDescriptor: owSD}
 	attrs.Length = uint32(unsafe.Sizeof(attrs))
-	nh, err := windows.CreateFile(
-		narrowName,
-		windows.GENERIC_WRITE|windows.WRITE_DAC|windows.DELETE,
-		windows.FILE_SHARE_READ,
-		&attrs,
-		windows.CREATE_NEW,
-		windows.FILE_ATTRIBUTE_NORMAL|windows.FILE_FLAG_OPEN_REPARSE_POINT,
-		0,
-	)
+	nh, hasDelete, err := createNewFile(narrowName, &attrs, 0)
+	runtime.KeepAlive(owSD)
 	if err != nil {
 		t.Fatal(err)
+	}
+	if !hasDelete {
+		t.Error("createNewFile on local temp dir returned hasDelete=false, want true")
 	}
 	if got := serverOfHandle(nh); got != "" {
 		t.Errorf("serverOfHandle(local temp file) = %q, want empty", got)
 	}
-	if err := narrowToAccount(nh, narrowName, user.User.Sid); err != nil {
-		_ = windows.CloseHandle(nh)
-		t.Fatalf("narrowToAccount failed: %v", err)
+	if r, rerr := os.Open(narrowPath); rerr == nil {
+		_ = r.Close()
+		cleanupNewFile(nh, narrowPath, hasDelete)
+		t.Fatal("another handle opened an OW file while share mode was 0")
 	}
-	narrowedSD, err := windows.GetSecurityInfo(nh, windows.SE_FILE_OBJECT, windows.DACL_SECURITY_INFORMATION)
+	cleanupNewFile(nh, narrowPath, hasDelete)
+	if _, err := os.Lstat(narrowPath); !os.IsNotExist(err) {
+		t.Fatalf("cleanupNewFile left %s behind (err=%v)", narrowPath, err)
+	}
+	recreated, err := createAccountOnly(narrowPath, narrowName, user.User.Sid)
 	if err != nil {
-		_ = windows.CloseHandle(nh)
+		t.Fatalf("createAccountOnly failed: %v", err)
+	}
+	narrowedSD, err := windows.GetSecurityInfo(
+		windows.Handle(recreated.Fd()), windows.SE_FILE_OBJECT, windows.DACL_SECURITY_INFORMATION)
+	if err != nil {
+		_ = recreated.Close()
 		t.Fatal(err)
 	}
 	if strings.Contains(narrowedSD.String(), ";OW)") {
-		t.Errorf("narrowToAccount left OW in DACL: %s", narrowedSD)
+		t.Errorf("createAccountOnly left OW in DACL: %s", narrowedSD)
 	}
-	if err := deleteByHandle(nh); err != nil {
-		_ = windows.CloseHandle(nh)
-		t.Fatalf("deleteByHandle failed: %v", err)
-	}
-	if err := windows.CloseHandle(nh); err != nil {
+	if err := recreated.Close(); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := os.Lstat(narrowPath); !os.IsNotExist(err) {
-		t.Errorf("deleteByHandle left %s behind (err=%v)", narrowPath, err)
+	if _, err := os.ReadFile(narrowPath); err != nil {
+		t.Errorf("cannot read account-only recreated key file: %v", err)
 	}
 	if again, err := createPrivate(path); err == nil {
 		_ = again.Close()

@@ -163,9 +163,11 @@ func ownerOfNew(dir string) (*windows.SID, error) {
 	}
 	owner, _, err := sd.Owner()
 	if err != nil {
+		runtime.KeepAlive(sd)
 		return nil, err
 	}
 	if owner == nil {
+		runtime.KeepAlive(sd)
 		return nil, errors.ErrUnsupported
 	}
 	out, err := owner.Copy()
@@ -186,22 +188,45 @@ func privateAccess(account, defaultOwner *windows.SID) (sddl string, grantsOwner
 	return "D:P(A;;FA;;;" + account.String() + ")", false
 }
 
-// isSingleUserOwner reports whether owner is known to be a single non-shared
+// isGuestSID reports whether owner is a built-in Guest account (local, domain,
+// or remote NT machine SID ending in RID 501).
+func isGuestSID(owner *windows.SID) bool {
+	if owner.IsWellKnown(windows.WinAccountGuestSid) ||
+		owner.IsWellKnown(windows.WinAccountDomainGuestsSid) {
+		return true
+	}
+	const (
+		ntNonUnique  = 21  // SECURITY_NT_NON_UNIQUE (S-1-5-21-...)
+		guestUserRID = 501 // DOMAIN_USER_RID_GUEST
+	)
+	n := owner.SubAuthorityCount()
+	return owner.IdentifierAuthority() == windows.SECURITY_NT_AUTHORITY &&
+		n >= 2 &&
+		owner.SubAuthority(0) == ntNonUnique &&
+		owner.SubAuthority(uint32(n-1)) == guestUserRID
+}
+
+// checkSingleUserOwner reports whether owner is known to be a single non-shared
 // user account (on server, or on the local machine when server is empty). Any
-// group, shared well-known SID, or unresolvable SID returns false so OWNER
-// RIGHTS is never left in place when ownership cannot be verified.
-func isSingleUserOwner(owner *windows.SID, server string) bool {
+// group, Guest account, shared well-known SID, or unresolvable SID returns
+// false so OWNER RIGHTS is never left in place when ownership cannot be
+// verified. lookupErr is non-nil when LookupAccount failed.
+func checkSingleUserOwner(owner *windows.SID, server string) (safe bool, lookupErr error) {
 	if owner == nil ||
 		owner.IsWellKnown(windows.WinBuiltinAdministratorsSid) ||
 		owner.IsWellKnown(windows.WinBuiltinUsersSid) ||
 		owner.IsWellKnown(windows.WinBuiltinGuestsSid) ||
 		owner.IsWellKnown(windows.WinWorldSid) ||
 		owner.IsWellKnown(windows.WinAuthenticatedUserSid) ||
-		owner.IsWellKnown(windows.WinAnonymousSid) {
-		return false
+		owner.IsWellKnown(windows.WinAnonymousSid) ||
+		isGuestSID(owner) {
+		return false, nil
 	}
 	_, _, accType, err := owner.LookupAccount(server)
-	return err == nil && accType == windows.SidTypeUser
+	if err != nil {
+		return false, err
+	}
+	return accType == windows.SidTypeUser, nil
 }
 
 // serverFromFinalPath returns the UNC server name from a GetFinalPathNameByHandle
@@ -239,28 +264,26 @@ func serverOfHandle(handle windows.Handle) string {
 	}
 }
 
-// narrowToAccount replaces handle's DACL with a protected one granting full
-// access to account alone, and confirms that this process can open name for
-// reading under that narrowed list. On a remote share mapped as another
-// account, the server does not recognize the local SID, so the read check fails
-// before any secret is written.
-func narrowToAccount(handle windows.Handle, name *uint16, account *windows.SID) error {
-	narrowSD, err := windows.SecurityDescriptorFromString("D:P(A;;FA;;;" + account.String() + ")")
-	if err != nil {
-		return err
+func sameFileHandle(a, b windows.Handle) (bool, error) {
+	var ia, ib windows.ByHandleFileInformation
+	if err := windows.GetFileInformationByHandle(a, &ia); err != nil {
+		return false, err
 	}
-	dacl, _, err := narrowSD.DACL()
-	if err != nil {
-		runtime.KeepAlive(narrowSD)
-		return err
+	if err := windows.GetFileInformationByHandle(b, &ib); err != nil {
+		return false, err
 	}
-	err = windows.SetSecurityInfo(handle, windows.SE_FILE_OBJECT,
-		windows.DACL_SECURITY_INFORMATION|windows.PROTECTED_DACL_SECURITY_INFORMATION,
-		nil, nil, dacl, nil)
-	runtime.KeepAlive(narrowSD)
-	if err != nil {
-		return err
-	}
+	return ia.VolumeSerialNumber == ib.VolumeSerialNumber &&
+		ia.FileIndexHigh == ib.FileIndexHigh &&
+		ia.FileIndexLow == ib.FileIndexLow, nil
+}
+
+var errKeyFileUnreadable = errors.New("cannot keep key file readable after restricting permissions")
+
+// verifyReadable confirms this process can open name for reading under its
+// current DACL and that it refers to handle. On a remote share mapped as
+// another account, the server does not recognize the local SID, so the read
+// check fails before any secret is written.
+func verifyReadable(handle windows.Handle, name *uint16) error {
 	readHandle, err := windows.CreateFile(
 		name,
 		windows.GENERIC_READ,
@@ -271,51 +294,105 @@ func narrowToAccount(handle windows.Handle, name *uint16, account *windows.SID) 
 		0,
 	)
 	if err != nil {
-		return fmt.Errorf("cannot keep key file readable after restricting permissions: %w", err)
+		return fmt.Errorf("%w: %w", errKeyFileUnreadable, err)
 	}
-	_ = windows.CloseHandle(readHandle)
+	defer windows.CloseHandle(readHandle)
+	same, err := sameFileHandle(handle, readHandle)
+	if err != nil {
+		return err
+	}
+	if !same {
+		return errors.New("key file changed while verifying permissions")
+	}
 	return nil
 }
 
-// dropSharedOwnerRights checks the owner the file system assigned to handle
-// when OWNER RIGHTS was granted. If the owner is neither account nor a verified
-// single user account, it strips OWNER RIGHTS and verifies the narrowed file
-// stays readable by this process.
-func dropSharedOwnerRights(handle windows.Handle, name *uint16, account *windows.SID, hasWriteDAC bool) error {
+// checkOwnerSafe reports whether handle's assigned owner is safe to leave with
+// OWNER RIGHTS on a persistent-ACL file system.
+func checkOwnerSafe(handle windows.Handle, account *windows.SID) (safe bool, lookupErr error, err error) {
 	var fsFlags uint32
 	if err := windows.GetVolumeInformationByHandle(handle, nil, 0, nil, nil, &fsFlags, nil, 0); err == nil &&
 		fsFlags&windows.FILE_PERSISTENT_ACLS == 0 {
-		return nil
+		return true, nil, nil
 	}
 	sd, err := windows.GetSecurityInfo(handle, windows.SE_FILE_OBJECT, windows.OWNER_SECURITY_INFORMATION)
 	if err != nil {
 		if errors.Is(err, windows.ERROR_INVALID_FUNCTION) || errors.Is(err, windows.ERROR_NOT_SUPPORTED) {
-			return nil
+			return true, nil, nil
 		}
-		return err
+		return false, nil, err
 	}
 	if sd == nil {
-		return errors.New("file system returned no owner security descriptor")
+		return false, nil, errors.New("file system returned no owner security descriptor")
 	}
 	owner, _, err := sd.Owner()
 	if err != nil {
 		runtime.KeepAlive(sd)
-		return err
+		return false, nil, err
 	}
-	safe := owner != nil && (owner.Equals(account) || isSingleUserOwner(owner, serverOfHandle(handle)))
+	if owner != nil && owner.Equals(account) {
+		runtime.KeepAlive(sd)
+		return true, nil, nil
+	}
+	safe, lookupErr = checkSingleUserOwner(owner, serverOfHandle(handle))
 	runtime.KeepAlive(sd)
-	if safe {
-		return nil
-	}
-	if !hasWriteDAC {
-		return errors.New("cannot restrict key file to this account alone without WRITE_DAC")
-	}
-	return narrowToAccount(handle, name, account)
+	return safe, lookupErr, nil
 }
 
 func deleteByHandle(handle windows.Handle) error {
 	var del byte = 1
 	return windows.SetFileInformationByHandle(handle, windows.FileDispositionInfo, &del, 1)
+}
+
+func cleanupNewFile(handle windows.Handle, path string, hasDelete bool) {
+	removed := hasDelete && deleteByHandle(handle) == nil
+	_ = windows.CloseHandle(handle)
+	if !removed {
+		_ = os.Remove(path)
+	}
+}
+
+func createNewFile(name *uint16, attrs *windows.SecurityAttributes, share uint32) (windows.Handle, bool, error) {
+	const flags = windows.FILE_ATTRIBUTE_NORMAL | windows.FILE_FLAG_OPEN_REPARSE_POINT
+	handle, err := windows.CreateFile(
+		name,
+		windows.GENERIC_WRITE|windows.DELETE,
+		share,
+		attrs,
+		windows.CREATE_NEW,
+		flags,
+		0,
+	)
+	if err == nil {
+		return handle, true, nil
+	}
+	if errors.Is(err, windows.ERROR_ACCESS_DENIED) {
+		handle, err = windows.CreateFile(name, windows.GENERIC_WRITE, share, attrs, windows.CREATE_NEW, flags, 0)
+		return handle, false, err
+	}
+	return 0, false, err
+}
+
+// createAccountOnly creates path with a protected DACL granting full access to
+// account alone (never OWNER RIGHTS) and verifies this process can open it for
+// reading before returning the handle.
+func createAccountOnly(path string, name *uint16, account *windows.SID) (*os.File, error) {
+	sd, err := windows.SecurityDescriptorFromString("D:P(A;;FA;;;" + account.String() + ")")
+	if err != nil {
+		return nil, err
+	}
+	attributes := windows.SecurityAttributes{SecurityDescriptor: sd}
+	attributes.Length = uint32(unsafe.Sizeof(attributes))
+	handle, hasDelete, err := createNewFile(name, &attributes, windows.FILE_SHARE_READ)
+	runtime.KeepAlive(sd)
+	if err != nil {
+		return nil, err
+	}
+	if err := verifyReadable(handle, name); err != nil {
+		cleanupNewFile(handle, path, hasDelete)
+		return nil, err
+	}
+	return os.NewFile(uintptr(handle), path), nil
 }
 
 // createPrivate makes a new file that this account alone can open, and follows
@@ -333,49 +410,51 @@ func createPrivate(path string) (*os.File, error) {
 	}
 	def, _ := tokenDefaultOwner(tok)
 	sddl, grantsOwner := privateAccess(user.User.Sid, def)
+	if !grantsOwner {
+		file, err := createAccountOnly(path, name, user.User.Sid)
+		if err != nil {
+			if errors.Is(err, errKeyFileUnreadable) {
+				err = fmt.Errorf("%w; use a local path", err)
+			}
+			return nil, &os.PathError{Op: "create", Path: path, Err: err}
+		}
+		return file, nil
+	}
 	sd, err := windows.SecurityDescriptorFromString(sddl)
 	if err != nil {
 		return nil, err
 	}
 	attributes := windows.SecurityAttributes{SecurityDescriptor: sd}
 	attributes.Length = uint32(unsafe.Sizeof(attributes))
-	const flags = windows.FILE_ATTRIBUTE_NORMAL | windows.FILE_FLAG_OPEN_REPARSE_POINT
-	var handle windows.Handle
-	hasWriteDAC := false
-	if grantsOwner {
-		handle, err = windows.CreateFile(
-			name,
-			windows.GENERIC_WRITE|windows.WRITE_DAC|windows.DELETE,
-			windows.FILE_SHARE_READ,
-			&attributes,
-			windows.CREATE_NEW,
-			flags,
-			0,
-		)
-		if err == nil {
-			hasWriteDAC = true
-		} else if errors.Is(err, windows.ERROR_ACCESS_DENIED) {
-			// A share granting only Change refuses WRITE_DAC at create time;
-			// retry with GENERIC_WRITE so shares with a single-user owner still work.
-			handle, err = windows.CreateFile(name, windows.GENERIC_WRITE, 0, &attributes, windows.CREATE_NEW, flags, 0)
-		}
-	} else {
-		handle, err = windows.CreateFile(name, windows.GENERIC_WRITE, 0, &attributes, windows.CREATE_NEW, flags, 0)
-	}
+	// Share mode 0 while OWNER RIGHTS is in place prevents another member of a
+	// shared owner group from opening a read handle before ownership is checked.
+	handle, hasDelete, err := createNewFile(name, &attributes, 0)
+	runtime.KeepAlive(sd)
 	if err != nil {
 		return nil, &os.PathError{Op: "create", Path: path, Err: err}
 	}
-	if grantsOwner {
-		if err := dropSharedOwnerRights(handle, name, user.User.Sid, hasWriteDAC); err != nil {
-			if hasWriteDAC {
-				_ = deleteByHandle(handle)
-			}
-			_ = windows.CloseHandle(handle)
-			_ = os.Remove(path)
-			return nil, &os.PathError{Op: "create", Path: path, Err: err}
-		}
+	safe, lookupErr, err := checkOwnerSafe(handle, user.User.Sid)
+	if err != nil {
+		cleanupNewFile(handle, path, hasDelete)
+		return nil, &os.PathError{Op: "create", Path: path, Err: err}
 	}
-	return os.NewFile(uintptr(handle), path), nil
+	if safe {
+		return os.NewFile(uintptr(handle), path), nil
+	}
+	cleanupNewFile(handle, path, hasDelete)
+	file, err := createAccountOnly(path, name, user.User.Sid)
+	if err != nil {
+		if lookupErr != nil {
+			err = fmt.Errorf(
+				"cannot verify key file owner is a single user (%v): %w; use a local path",
+				lookupErr, err,
+			)
+		} else {
+			err = fmt.Errorf("key file owner is a shared account: %w; use a local path", err)
+		}
+		return nil, &os.PathError{Op: "create", Path: path, Err: err}
+	}
+	return file, nil
 }
 
 func tokenDefaultOwner(tok windows.Token) (*windows.SID, error) {
