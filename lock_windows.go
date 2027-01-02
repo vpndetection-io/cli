@@ -175,17 +175,25 @@ func ownerOfNew(dir string) (*windows.SID, error) {
 	return out, err
 }
 
+// accountOnlySDDL is a protected DACL granting full access to account alone
+// while overriding Windows' implicit owner WRITE_DAC with READ_CONTROL only,
+// so a shared owner group cannot edit the DACL to grant itself read access.
+func accountOnlySDDL(account *windows.SID) string {
+	return "D:P(A;;RC;;;OW)(A;;FA;;;" + account.String() + ")"
+}
+
 // privateAccess is an access list for one account, with nothing inherited.
 // When the token's default owner is known to be that same account, OWNER RIGHTS
-// is also granted so a file on a share signed in to as another account stays
-// readable; if the default owner differs (such as BUILTIN\Administrators in an
-// elevated prompt) or cannot be read, OW is omitted so no other account gains
-// access.
+// is granted full access so a file on a share signed in to as another account
+// stays readable; if the default owner differs (such as BUILTIN\Administrators
+// in an elevated prompt) or cannot be read, OW is restricted to READ_CONTROL
+// so no other account in a shared owner group can read the file or edit its
+// DACL.
 func privateAccess(account, defaultOwner *windows.SID) (sddl string, grantsOwner bool) {
 	if defaultOwner != nil && defaultOwner.Equals(account) {
 		return "D:P(A;;FA;;;OW)(A;;FA;;;" + account.String() + ")", true
 	}
-	return "D:P(A;;FA;;;" + account.String() + ")", false
+	return accountOnlySDDL(account), false
 }
 
 // isGuestSID reports whether owner is a built-in Guest account (local, domain,
@@ -206,11 +214,19 @@ func isGuestSID(owner *windows.SID) bool {
 		owner.SubAuthority(uint32(n-1)) == guestUserRID
 }
 
+// isUnixSID reports whether owner is under the Samba Unix SID authority
+// (S-1-22-*, e.g. Unix User\nobody S-1-22-1-65534), which a NAS can assign for
+// guest or force-user mappings while still resolving it as SidTypeUser.
+func isUnixSID(owner *windows.SID) bool {
+	unixAuthority := windows.SidIdentifierAuthority{Value: [6]byte{0, 0, 0, 0, 0, 22}}
+	return owner.IdentifierAuthority() == unixAuthority
+}
+
 // checkSingleUserOwner reports whether owner is known to be a single non-shared
 // user account (on server, or on the local machine when server is empty). Any
-// group, Guest account, shared well-known SID, or unresolvable SID returns
-// false so OWNER RIGHTS is never left in place when ownership cannot be
-// verified. lookupErr is non-nil when LookupAccount failed.
+// group, Guest account, unmapped Samba Unix SID, shared well-known SID, or
+// unresolvable SID returns false so OWNER RIGHTS is never left in place when
+// ownership cannot be verified. lookupErr is non-nil when LookupAccount failed.
 func checkSingleUserOwner(owner *windows.SID, server string) (safe bool, lookupErr error) {
 	if owner == nil ||
 		owner.IsWellKnown(windows.WinBuiltinAdministratorsSid) ||
@@ -219,7 +235,8 @@ func checkSingleUserOwner(owner *windows.SID, server string) (safe bool, lookupE
 		owner.IsWellKnown(windows.WinWorldSid) ||
 		owner.IsWellKnown(windows.WinAuthenticatedUserSid) ||
 		owner.IsWellKnown(windows.WinAnonymousSid) ||
-		isGuestSID(owner) {
+		isGuestSID(owner) ||
+		isUnixSID(owner) {
 		return false, nil
 	}
 	_, _, accType, err := owner.LookupAccount(server)
@@ -282,7 +299,9 @@ var errKeyFileUnreadable = errors.New("cannot keep key file readable after restr
 // verifyReadable confirms this process can open name for reading under its
 // current DACL and that it refers to handle. On a remote share mapped as
 // another account, the server does not recognize the local SID, so the read
-// check fails before any secret is written.
+// check fails before any secret is written. If the file system does not support
+// GetFileInformationByHandle, the identity check is inconclusive and skipped
+// because handle already prevents deleting or replacing name.
 func verifyReadable(handle windows.Handle, name *uint16) error {
 	readHandle, err := windows.CreateFile(
 		name,
@@ -299,10 +318,13 @@ func verifyReadable(handle windows.Handle, name *uint16) error {
 	defer windows.CloseHandle(readHandle)
 	same, err := sameFileHandle(handle, readHandle)
 	if err != nil {
+		if fsOpUnsupported(err) {
+			return nil
+		}
 		return err
 	}
 	if !same {
-		return errors.New("key file changed while verifying permissions")
+		return fmt.Errorf("%w: key file changed while verifying permissions", errKeyFileUnreadable)
 	}
 	return nil
 }
@@ -374,10 +396,11 @@ func createNewFile(name *uint16, attrs *windows.SecurityAttributes, share uint32
 }
 
 // createAccountOnly creates path with a protected DACL granting full access to
-// account alone (never OWNER RIGHTS) and verifies this process can open it for
-// reading before returning the handle.
+// account alone (with OWNER RIGHTS restricted to READ_CONTROL to strip implicit
+// owner WRITE_DAC) and verifies this process can open it for reading before
+// returning the handle.
 func createAccountOnly(path string, name *uint16, account *windows.SID) (*os.File, error) {
-	sd, err := windows.SecurityDescriptorFromString("D:P(A;;FA;;;" + account.String() + ")")
+	sd, err := windows.SecurityDescriptorFromString(accountOnlySDDL(account))
 	if err != nil {
 		return nil, err
 	}
@@ -477,14 +500,18 @@ func tokenDefaultOwner(tok windows.Token) (*windows.SID, error) {
 	}
 }
 
-// syncUnsupported reports whether err is a file system saying it cannot flush.
-// Go's syscall.EINVAL on Windows is a placeholder no system call returns; a
-// driver that does not implement FlushFileBuffers answers one of these instead.
-func syncUnsupported(err error) bool {
+func fsOpUnsupported(err error) bool {
 	return errors.Is(err, errors.ErrUnsupported) ||
 		errors.Is(err, windows.ERROR_INVALID_FUNCTION) ||
 		errors.Is(err, windows.ERROR_INVALID_PARAMETER) ||
 		errors.Is(err, windows.ERROR_NOT_SUPPORTED)
+}
+
+// syncUnsupported reports whether err is a file system saying it cannot flush.
+// Go's syscall.EINVAL on Windows is a placeholder no system call returns; a
+// driver that does not implement FlushFileBuffers answers one of these instead.
+func syncUnsupported(err error) bool {
+	return fsOpUnsupported(err)
 }
 
 // rename is os.Rename, once nothing has either file open.

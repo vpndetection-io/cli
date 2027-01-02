@@ -117,14 +117,16 @@ func TestCreatePrivateIsThisAccountsAlone(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if got, grants := privateAccess(user.User.Sid, admins); grants || strings.Contains(got, ";OW)") {
-		t.Errorf("elevated privateAccess granted OW: %s", got)
+	if got, grants := privateAccess(user.User.Sid, admins); grants ||
+		strings.Contains(got, "(A;;FA;;;OW)") || !strings.Contains(got, "(A;;RC;;;OW)") {
+		t.Errorf("elevated privateAccess did not restrict OW to RC: %s", got)
 	}
-	if got, grants := privateAccess(user.User.Sid, nil); grants || strings.Contains(got, ";OW)") {
-		t.Errorf("unknown default owner privateAccess granted OW: %s", got)
+	if got, grants := privateAccess(user.User.Sid, nil); grants ||
+		strings.Contains(got, "(A;;FA;;;OW)") || !strings.Contains(got, "(A;;RC;;;OW)") {
+		t.Errorf("unknown default owner privateAccess did not restrict OW to RC: %s", got)
 	}
-	if got, grants := privateAccess(user.User.Sid, user.User.Sid); !grants || !strings.Contains(got, ";OW)") {
-		t.Errorf("user-owned privateAccess omitted OW: %s", got)
+	if got, grants := privateAccess(user.User.Sid, user.User.Sid); !grants || !strings.Contains(got, "(A;;FA;;;OW)") {
+		t.Errorf("user-owned privateAccess omitted full OW: %s", got)
 	}
 	if safe, err := checkSingleUserOwner(admins, ""); safe || err != nil {
 		t.Errorf("checkSingleUserOwner(BUILTIN\\Administrators) = (%v, %v), want (false, nil)", safe, err)
@@ -138,6 +140,13 @@ func TestCreatePrivateIsThisAccountsAlone(t *testing.T) {
 	}
 	if safe, err := checkSingleUserOwner(guest, ""); safe || err != nil {
 		t.Errorf("checkSingleUserOwner(remote Guest RID 501) = (%v, %v), want (false, nil)", safe, err)
+	}
+	unixNobody, err := windows.StringToSid("S-1-22-1-65534")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if safe, err := checkSingleUserOwner(unixNobody, ""); safe || err != nil {
+		t.Errorf("checkSingleUserOwner(Samba Unix nobody) = (%v, %v), want (false, nil)", safe, err)
 	}
 	unmapped, err := windows.StringToSid("S-1-5-21-1-2-3-999999")
 	if err != nil {
@@ -203,8 +212,8 @@ func TestCreatePrivateIsThisAccountsAlone(t *testing.T) {
 		_ = recreated.Close()
 		t.Fatal(err)
 	}
-	if strings.Contains(narrowedSD.String(), ";OW)") {
-		t.Errorf("createAccountOnly left OW in DACL: %s", narrowedSD)
+	if s := narrowedSD.String(); strings.Contains(s, "(A;;FA;;;OW)") || !strings.Contains(s, "(A;;RC;;;OW)") {
+		t.Errorf("createAccountOnly DACL = %s, want OW restricted to RC", s)
 	}
 	if err := recreated.Close(); err != nil {
 		t.Fatal(err)
