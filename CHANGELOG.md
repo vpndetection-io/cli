@@ -2,6 +2,12 @@
 
 What each release changed for you, newest first. Each line is a commit's summary, linked to its full description and diff. Releases before 1.3.2 are described by the commits between their tags.
 
+## 2.7.3 - 2027-01-02
+
+### Fixes
+
+- On Windows, close the `--key-file` read window on shared-owner shares, block implicit owner `WRITE_DAC` when permissions are restricted, reject Guest and Samba Unix SID owners as shared, and report SID lookup errors with a local-path hint ([`421a69a`](https://github.com/vpndetection-io/cli/commit/421a69acfc9a166fb041fcd9dbca6e9c268cf2e5), [`8c21697`](https://github.com/vpndetection-io/cli/commit/8c216971c93b6e356e0eb2528b7f269e998341b2))
+
 ## 2.7.2 - 2027-01-01
 
 ### Fixes
